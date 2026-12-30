@@ -186,6 +186,9 @@ final class TypingKeyboardView: UIView {
         contentStack.addArrangedSubview(rowsStack)
         addSubview(contentStack)
 
+        let preeditWidthConstraint = preeditLabel.widthAnchor.constraint(equalToConstant: 58)
+        preeditWidthConstraint.priority = UILayoutPriority(999)
+
         NSLayoutConstraint.activate([
             contentStack.topAnchor.constraint(equalTo: topAnchor),
             contentStack.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -195,7 +198,7 @@ final class TypingKeyboardView: UIView {
             modeControl.heightAnchor.constraint(equalToConstant: 30),
             candidateBar.heightAnchor.constraint(equalToConstant: 38),
 
-            preeditLabel.widthAnchor.constraint(equalToConstant: 58),
+            preeditWidthConstraint,
             previousPageButton.widthAnchor.constraint(equalToConstant: 16),
             previousPageButton.heightAnchor.constraint(equalToConstant: 28),
             nextPageButton.widthAnchor.constraint(equalToConstant: 16),
@@ -301,12 +304,13 @@ final class TypingKeyboardView: UIView {
 
     private func letters(in letters: String) -> [UIButton] {
         letters.map { letter in
-            let display = (mode == .english && shifted) ? letter.uppercased() : letter
+            let base = String(letter)
+            let display = (mode == .english && shifted) ? base.uppercased() : base
             let button = makeKey(title: display, style: .letter, fontSize: 20)
             button.accessibilityLabel = display
             button.addAction(UIAction { [weak self] _ in
                 guard let self = self else { return }
-                let output = (self.mode == .english && self.shifted) ? letter.uppercased() : letter
+                let output = (self.mode == .english && self.shifted) ? base.uppercased() : base
                 self.delegate?.typingKeyboardView(self, didInput: output)
                 if self.mode == .english && self.shifted {
                     self.shifted = false

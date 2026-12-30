@@ -38,7 +38,7 @@ final class ReplyEngine {
 
         context.exceptionHandler = { _, exception in
             if let exception = exception {
-                NSLog("ReplyEngine JavaScript error: \(exception.toString() ?? "")")
+                NSLog("%@", "ReplyEngine JavaScript error: \(exception.toString() ?? "")")
             }
         }
         context.evaluateScript(source)

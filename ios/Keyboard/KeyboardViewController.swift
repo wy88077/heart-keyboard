@@ -68,6 +68,7 @@ final class KeyboardViewController: UIInputViewController {
     private let contentView = UIView()
     private let typingModeControl = UISegmentedControl(items: ["打字", "高情商"])
     private let headerStack = UIStackView()
+    private let bottomStack = UIStackView()
     private let globeButton = UIButton(type: .system)
     private let brandLabel = UILabel()
     private let readButton = UIButton(type: .system)
@@ -389,14 +390,16 @@ final class KeyboardViewController: UIInputViewController {
 
         typingView.isHidden = true
 
-        let bottomStack = UIStackView(arrangedSubviews: [
-            previousButton, pageLabel, nextButton, againButton, insertButton
-        ])
         bottomStack.translatesAutoresizingMaskIntoConstraints = false
         bottomStack.axis = .horizontal
         bottomStack.alignment = .center
         bottomStack.spacing = 6
         bottomStack.distribution = .fill
+        bottomStack.addArrangedSubview(previousButton)
+        bottomStack.addArrangedSubview(pageLabel)
+        bottomStack.addArrangedSubview(nextButton)
+        bottomStack.addArrangedSubview(againButton)
+        bottomStack.addArrangedSubview(insertButton)
 
         contentView.addSubview(headerStack)
         contentView.addSubview(typingModeControl)

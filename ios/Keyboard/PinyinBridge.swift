@@ -37,7 +37,7 @@ final class PinyinBridge {
 
         context.exceptionHandler = { _, exception in
             if let exception = exception {
-                NSLog("PinyinBridge JavaScript error: \(exception.toString() ?? "")")
+                NSLog("%@", "PinyinBridge JavaScript error: \(exception.toString() ?? "")")
             }
         }
         context.evaluateScript(source)
@@ -119,7 +119,7 @@ final class PinyinBridge {
         self.context = context
         self.ready = context.objectForKeyedSubscript("__wyPinyinReady")?.toBool() ?? false
         if !self.ready, let err = context.objectForKeyedSubscript("__wyPinyinLoadError")?.toString() {
-            NSLog("PinyinBridge failed to initialize: \(err)")
+            NSLog("%@", "PinyinBridge failed to initialize: \(err)")
         }
     }
 
