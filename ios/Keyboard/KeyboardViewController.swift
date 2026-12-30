@@ -6,6 +6,7 @@ private struct AIProvider {
     let model: String
     let authorization: String?
     let extraHeaders: [String: String]
+    let extraBody: [String: Any]
 }
 
 private struct AIResult {
@@ -970,7 +971,8 @@ final class KeyboardViewController: UIInputViewController {
                 url: url,
                 model: "glm-4.7-flash",
                 authorization: "Bearer \(aiKey)",
-                extraHeaders: [:]
+                extraHeaders: [:],
+                extraBody: ["thinking": ["type": "disabled"]]
             ))
         }
         if let url = URL(string: "https://text.pollinations.ai/openai") {
@@ -982,7 +984,8 @@ final class KeyboardViewController: UIInputViewController {
                 extraHeaders: [
                     "Referer": "https://heart-keyboard.local/",
                     "User-Agent": "HeartKeyboard/1.0"
-                ]
+                ],
+                extraBody: [:]
             ))
         }
 
@@ -1018,6 +1021,9 @@ final class KeyboardViewController: UIInputViewController {
             "max_tokens": 1800,
             "stream": false
         ]
+        for (key, value) in provider.extraBody {
+            body[key] = value
+        }
         var request = URLRequest(url: provider.url)
         request.httpMethod = "POST"
         request.timeoutInterval = 35
@@ -1123,6 +1129,7 @@ final class KeyboardViewController: UIInputViewController {
 
         let lengthIndex = min(max(lengthKeys.firstIndex(of: settingsLength) ?? 1, 0), lengthLabels.count - 1)
         let lengthLabel = lengthLabels[lengthIndex]
+        let emojiNote = settingsEmoji ? "可以使用少量表情（最多 1 个）" : "不要使用表情符号"
         let intentLabel = settingsIntent == "auto"
             ? "自动判断她的意图"
             : optionLabel(settingsIntent, options: intentOptions)
@@ -1139,6 +1146,7 @@ final class KeyboardViewController: UIInputViewController {
         不要油腻、不说教、不卑微、不编造用户没说过的事实；可以适度推进关系，但不能冒犯。
         如果她问“结婚了吗”“多大了”“有对象吗”这类个人信息或试探感情的问题，必须按字面真实回答，再自然接话，不能装傻或答非所问。
         如果她只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
+        回复里不要复述她的原话，不要加序号，不要写“回复：”之类的前缀。
         输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
         {"analysis":"一句很短的分析","replies":[{"tag":"接住","text":"完整回复","messages":["要发送的文本"]}]}
         规则：
@@ -1154,6 +1162,7 @@ final class KeyboardViewController: UIInputViewController {
         长度：\(lengthLabel)
         风格：\(styleLabel)。\(styleNote)
         她的性格：\(personalityLabel)。\(personalityNote)
+        表情：\(emojiNote)
         候选数量：\(settingsCount)
         她说：\(sourceText)
         最近已经用过、不要重复的回复：
