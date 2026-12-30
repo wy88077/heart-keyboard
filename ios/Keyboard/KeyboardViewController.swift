@@ -34,6 +34,7 @@ final class KeyboardViewController: UIInputViewController {
     private let countDefaultsKey = "heartKeyboardCount"
     private let aiEnabledDefaultsKey = "heartKeyboardAIEnabled"
     private let aiKeyDefaultsKey = "heartKeyboardZhipuKey"
+    private let deepSeekKeyDefaultsKey = "heartKeyboardDeepSeekKey"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
@@ -111,12 +112,14 @@ final class KeyboardViewController: UIInputViewController {
     private var settingsCount = 6
     private var aiEnabled = true
     private var aiKey = ""
+    private var deepSeekKey = ""
     private var aiRequestTask: URLSessionDataTask?
     private var aiRequestID = UUID()
     private var aiFailures: [String] = []
     private var aiFailureDiagnostic: String?
     private var deleteDelayTimer: Timer?
     private var deleteRepeatTimer: Timer?
+    private var aiKeyTitleResetWorkItem: DispatchWorkItem?
     private let loadingIndicator = UIActivityIndicatorView(style: .medium)
     private var recentReplies: [String] = []
 
@@ -137,7 +140,7 @@ final class KeyboardViewController: UIInputViewController {
         loadSettings()
         configureView()
         if !engine.isAvailable {
-            showMessage("本地回复库没有加载成功，请重新安装一次。", title: "心语")
+            showMessage("本地回复库没有加载成功，请重新安装一次。", title: "万亿")
         }
     }
 
@@ -163,7 +166,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentView)
 
-        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 378)
+        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 336)
         heightConstraint.priority = UILayoutPriority(999)
 
         globeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -175,7 +178,7 @@ final class KeyboardViewController: UIInputViewController {
         globeButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .touchUpInside)
 
         brandLabel.translatesAutoresizingMaskIntoConstraints = false
-        brandLabel.text = "心语键盘"
+        brandLabel.text = "万亿输入法"
         brandLabel.font = .systemFont(ofSize: 14.5, weight: .bold)
         brandLabel.textColor = .label
 
@@ -330,8 +333,8 @@ final class KeyboardViewController: UIInputViewController {
         sendButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         inputControlsStack.translatesAutoresizingMaskIntoConstraints = false
-        inputControlsStack.axis = .horizontal
-        inputControlsStack.alignment = .center
+        inputControlsStack.axis = .vertical
+        inputControlsStack.alignment = .fill
         inputControlsStack.spacing = 6
         inputControlsStack.distribution = .fill
         inputControlsStack.addArrangedSubview(backspaceButton)
@@ -413,7 +416,7 @@ final class KeyboardViewController: UIInputViewController {
 
             cardView.topAnchor.constraint(equalTo: modeControl.bottomAnchor, constant: 6),
             cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
-            cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+            cardView.trailingAnchor.constraint(equalTo: inputControlsStack.leadingAnchor, constant: -6),
             cardView.bottomAnchor.constraint(equalTo: bottomStack.topAnchor, constant: -6),
 
             analysisLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 10),
@@ -448,16 +451,15 @@ final class KeyboardViewController: UIInputViewController {
             insertButton.heightAnchor.constraint(equalToConstant: 36),
 
             bottomStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
-            bottomStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-            bottomStack.bottomAnchor.constraint(equalTo: inputControlsStack.topAnchor, constant: -6),
+            bottomStack.trailingAnchor.constraint(equalTo: inputControlsStack.leadingAnchor, constant: -6),
+            bottomStack.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
             bottomStack.heightAnchor.constraint(equalToConstant: 36),
 
-            inputControlsStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
             inputControlsStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-            inputControlsStack.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
-            inputControlsStack.heightAnchor.constraint(equalToConstant: 36),
+            inputControlsStack.bottomAnchor.constraint(equalTo: bottomStack.bottomAnchor),
+            inputControlsStack.widthAnchor.constraint(equalToConstant: 46),
+            inputControlsStack.heightAnchor.constraint(equalToConstant: 78),
 
-            backspaceButton.widthAnchor.constraint(equalToConstant: 62),
             backspaceButton.heightAnchor.constraint(equalToConstant: 36),
             sendButton.heightAnchor.constraint(equalToConstant: 36)
         ])
@@ -472,7 +474,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var titleText: String {
-        "心语 · 高情商回复"
+        "万亿 · 高情商回复"
     }
 
     private func configureReadButton() {
@@ -500,7 +502,7 @@ final class KeyboardViewController: UIInputViewController {
 
         let titleLabel = UILabel()
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "心语设置"
+        titleLabel.text = "万亿设置"
         titleLabel.font = .systemFont(ofSize: 16, weight: .bold)
         titleLabel.textColor = .label
 
@@ -541,7 +543,7 @@ final class KeyboardViewController: UIInputViewController {
         aiKeyButton.layer.cornerRadius = 8
         aiKeyButton.widthAnchor.constraint(equalToConstant: 68).isActive = true
         aiKeyButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        aiKeyButton.addTarget(self, action: #selector(aiKeyButtonTapped), for: .touchUpInside)
+        aiKeyButton.showsMenuAsPrimaryAction = true
 
         let sceneRow = makeSettingsRow(title: "场景", control: intentButton)
         let lengthRow = makeSettingsRow(title: "长度", control: lengthControl)
@@ -806,6 +808,7 @@ final class KeyboardViewController: UIInputViewController {
         settingsEmoji = defaults.bool(forKey: emojiDefaultsKey)
         aiEnabled = defaults.object(forKey: aiEnabledDefaultsKey) as? Bool ?? true
         aiKey = defaults.string(forKey: aiKeyDefaultsKey) ?? ""
+        deepSeekKey = defaults.string(forKey: deepSeekKeyDefaultsKey) ?? ""
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -819,7 +822,7 @@ final class KeyboardViewController: UIInputViewController {
         countControl.selectedSegmentIndex = settingsCount == 3 ? 0 : 1
         emojiSwitch.isOn = settingsEmoji
         aiSwitch.isOn = aiEnabled
-        aiKeyButton.setTitle(aiKey.isEmpty ? "粘贴Key" : "已设Key", for: .normal)
+        rebuildAIKeyMenu()
         rebuildIntentMenu()
         rebuildPersonalityMenu()
     }
@@ -1037,6 +1040,19 @@ final class KeyboardViewController: UIInputViewController {
         loadingIndicator.startAnimating()
 
         var providers: [AIProvider] = []
+        if !deepSeekKey.isEmpty, let url = URL(string: "https://api.deepseek.com/chat/completions") {
+            providers.append(AIProvider(
+                name: "DeepSeek",
+                url: url,
+                model: "deepseek-flash",
+                authorization: "Bearer \(deepSeekKey)",
+                extraHeaders: [:],
+                extraBody: [
+                    "response_format": ["type": "json_object"],
+                    "thinking": ["type": "disabled"]
+                ]
+            ))
+        }
         if !aiKey.isEmpty, let url = URL(string: "https://open.bigmodel.cn/api/paas/v4/chat/completions") {
             providers.append(AIProvider(
                 name: "智谱 GLM-4.7-Flash",
@@ -1175,7 +1191,9 @@ final class KeyboardViewController: UIInputViewController {
         parseFailure: Bool = false
     ) {
         let shortName: String
-        if provider.name.contains("4.6") {
+        if provider.name == "DeepSeek" {
+            shortName = "DeepSeek"
+        } else if provider.name.contains("4.6") {
             shortName = "智谱4.6V"
         } else if provider.name.contains("4.7") {
             shortName = "智谱4.7"
@@ -1405,7 +1423,14 @@ final class KeyboardViewController: UIInputViewController {
         tripleIndex = 0
         insertResetWorkItem?.cancel()
         copyResetWorkItem?.cancel()
-        let prefix = result.provider == "Pollinations" ? "AI备用 · " : "AI · "
+        let prefix: String
+        if result.provider == "DeepSeek" {
+            prefix = "AI付费 · "
+        } else if result.provider == "Pollinations" {
+            prefix = "AI备用 · "
+        } else {
+            prefix = "AI免费 · "
+        }
         analysisLabel.text = prefix + result.analysis
         renderCurrentReply()
     }
@@ -1462,7 +1487,7 @@ final class KeyboardViewController: UIInputViewController {
             !raw.isEmpty
         else {
             showMessage(
-                "没读到文字。请确认已经复制她的话，并打开 设置 → 键盘 → 心语键盘 → 允许完全访问。",
+            "没读到文字。请确认已经复制她的话，并打开 设置 → 键盘 → 万亿输入法 → 允许完全访问。",
                 title: "读取失败"
             )
             return
@@ -1532,20 +1557,99 @@ final class KeyboardViewController: UIInputViewController {
         UserDefaults.standard.set(aiEnabled, forKey: aiEnabledDefaultsKey)
     }
 
-    @objc private func aiKeyButtonTapped() {
+    private func rebuildAIKeyMenu() {
+        let hasKey = !aiKey.isEmpty || !deepSeekKey.isEmpty
+        aiKeyButton.setTitle(hasKey ? "修改Key" : "粘贴Key", for: .normal)
+
+        var actions: [UIAction] = []
+        let deepSeekTitle = (deepSeekKey.isEmpty ? "粘贴" : "修改") + " DeepSeek 付费 Key"
+        actions.append(UIAction(title: deepSeekTitle) { [weak self] _ in
+            self?.pasteDeepSeekKey()
+        })
+        let zhipuTitle = (aiKey.isEmpty ? "粘贴" : "修改") + " 智谱 免费 Key"
+        actions.append(UIAction(title: zhipuTitle) { [weak self] _ in
+            self?.pasteZhipuKey()
+        })
+        if !deepSeekKey.isEmpty {
+            actions.append(UIAction(
+                title: "清除 DeepSeek Key（改用免费）",
+                attributes: .destructive
+            ) { [weak self] _ in
+                self?.clearDeepSeekKey()
+            })
+        }
+        if !aiKey.isEmpty {
+            actions.append(UIAction(
+                title: "清除 智谱 Key",
+                attributes: .destructive
+            ) { [weak self] _ in
+                self?.clearZhipuKey()
+            })
+        }
+        aiKeyButton.menu = UIMenu(title: "AI API Key", children: actions)
+        aiKeyButton.showsMenuAsPrimaryAction = true
+    }
+
+    private func pasteDeepSeekKey() {
+        let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard key.hasPrefix("sk-"), key.count >= 20, !key.contains(where: { $0.isWhitespace }) else {
+            showAIKeyPasteError()
+            return
+        }
+        deepSeekKey = key
+        UserDefaults.standard.set(key, forKey: deepSeekKeyDefaultsKey)
+        enableAIAfterKeySaved()
+    }
+
+    private func pasteZhipuKey() {
         let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard key.count >= 20, key.contains("."), !key.contains(where: { $0.isWhitespace }) else {
-            aiKeyButton.setTitle("复制Key", for: .normal)
-            notificationFeedback.notificationOccurred(.error)
+            showAIKeyPasteError()
             return
         }
         aiKey = key
         UserDefaults.standard.set(key, forKey: aiKeyDefaultsKey)
+        enableAIAfterKeySaved()
+    }
+
+    private func enableAIAfterKeySaved() {
         aiEnabled = true
         aiSwitch.isOn = true
         UserDefaults.standard.set(true, forKey: aiEnabledDefaultsKey)
-        aiKeyButton.setTitle("已设Key", for: .normal)
+        aiKeyTitleResetWorkItem?.cancel()
+        rebuildAIKeyMenu()
+        aiKeyButton.setTitle("已存Key", for: .normal)
+        let work = DispatchWorkItem { [weak self] in
+            self?.rebuildAIKeyMenu()
+        }
+        aiKeyTitleResetWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
         notificationFeedback.notificationOccurred(.success)
+    }
+
+    private func showAIKeyPasteError() {
+        aiKeyTitleResetWorkItem?.cancel()
+        aiKeyButton.setTitle("Key无效", for: .normal)
+        let work = DispatchWorkItem { [weak self] in
+            self?.rebuildAIKeyMenu()
+        }
+        aiKeyTitleResetWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+        notificationFeedback.notificationOccurred(.error)
+    }
+
+    private func clearDeepSeekKey() {
+        deepSeekKey = ""
+        UserDefaults.standard.removeObject(forKey: deepSeekKeyDefaultsKey)
+        aiKeyTitleResetWorkItem?.cancel()
+        rebuildAIKeyMenu()
+    }
+
+    private func clearZhipuKey() {
+        aiKey = ""
+        UserDefaults.standard.removeObject(forKey: aiKeyDefaultsKey)
+        aiKeyTitleResetWorkItem?.cancel()
+        rebuildAIKeyMenu()
     }
 
     @objc private func allCandidatesTapped() {

@@ -69,7 +69,7 @@ struct ContentView: View {
                 .shadow(color: Brand.rose.opacity(0.25), radius: 12, x: 0, y: 8)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("心语键盘")
+            Text("万亿输入法")
                     .font(.system(size: 21, weight: .bold))
                     .foregroundStyle(.primary)
                 Text("只给重要的人，认真回消息")
@@ -101,7 +101,7 @@ struct ContentView: View {
                 .lineSpacing(4)
                 .foregroundStyle(.primary)
 
-            Text("复制她的话，在心语键盘里点「读取」，再选一条最像你会说的。")
+                    Text("复制她的话，在万亿输入法里点「读取」，再选一条最像你会说的。")
                 .font(.system(size: 14, weight: .regular))
                 .lineSpacing(3)
                 .foregroundStyle(.secondary)
@@ -123,17 +123,17 @@ struct ContentView: View {
                 StepRow(
                     number: 1,
                     title: "加进键盘列表",
-                    detail: "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选择「心语键盘」。"
+                    detail: "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选择「万亿输入法」。"
                 )
                 StepRow(
                     number: 2,
                     title: "打开完全访问",
-                    detail: "点进「心语键盘」，打开「允许完全访问」。它只用于读取你刚复制的文字。"
+                    detail: "点进「万亿输入法」，打开「允许完全访问」。它用于读取剪贴板、联网 AI 和保存 Key。"
                 )
                 StepRow(
                     number: 3,
                     title: "聊天时切换过来",
-                    detail: "在聊天输入框里长按地球图标，选择「心语键盘」。"
+                    detail: "在聊天输入框里长按地球图标，选择「万亿输入法」。"
                 )
 
                 Button(action: openSettings) {
@@ -191,7 +191,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("本地模式不上传，AI 模式会联网")
                         .font(.system(size: 16, weight: .bold))
-                    Text("关掉 AI 回复时，内容全部由键盘内置规则在本地生成，不联网。开启 AI 回复后，她的话会发给智谱免费模型或免费备用 AI 接口来生成回复；可以在键盘齿轮里随时关闭 AI。")
+                    Text("关掉 AI 回复时，内容全部由键盘内置规则在本地生成，不联网。开启 AI 回复后，她的话会发给 DeepSeek 付费接口、智谱免费模型或免费备用 AI 接口来生成回复；可以在键盘齿轮里随时关闭 AI。")
                         .font(.system(size: 12.5))
                         .lineSpacing(3)
                         .foregroundStyle(.secondary)
@@ -202,7 +202,7 @@ struct ContentView: View {
 
     private var footer: some View {
         VStack(spacing: 5) {
-            Text("心语键盘 · 1.0")
+            Text("万亿输入法 · 1.0")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
             Text("只为你一个人做的输入法")
