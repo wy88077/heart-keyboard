@@ -80,6 +80,9 @@ final class KeyboardViewController: UIInputViewController {
     private let nextButton = UIButton(type: .system)
     private let againButton = UIButton(type: .system)
     private let insertButton = UIButton(type: .system)
+    private let inputControlsStack = UIStackView()
+    private let backspaceButton = UIButton(type: .system)
+    private let sendButton = UIButton(type: .system)
 
     private let settingsView = UIView()
     private let intentButton = UIButton(type: .system)
@@ -112,6 +115,9 @@ final class KeyboardViewController: UIInputViewController {
     private var aiRequestID = UUID()
     private var aiFailures: [String] = []
     private var aiFailureDiagnostic: String?
+    private var deleteDelayTimer: Timer?
+    private var deleteRepeatTimer: Timer?
+    private let loadingIndicator = UIActivityIndicatorView(style: .medium)
     private var recentReplies: [String] = []
 
     private var insertResetWorkItem: DispatchWorkItem?
@@ -135,6 +141,12 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    deinit {
+        deleteDelayTimer?.invalidate()
+        deleteRepeatTimer?.invalidate()
+        aiRequestTask?.cancel()
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateGlobeVisibility()
@@ -151,7 +163,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentView)
 
-        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 336)
+        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 378)
         heightConstraint.priority = UILayoutPriority(999)
 
         globeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -293,10 +305,47 @@ final class KeyboardViewController: UIInputViewController {
         insertButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
         insertButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
+        backspaceButton.translatesAutoresizingMaskIntoConstraints = false
+        backspaceButton.setImage(UIImage(systemName: "delete.left"), for: .normal)
+        backspaceButton.tintColor = .label
+        backspaceButton.backgroundColor = .tertiarySystemFill
+        backspaceButton.layer.cornerRadius = 10
+        backspaceButton.accessibilityLabel = "删除输入框里的文字"
+        backspaceButton.addTarget(self, action: #selector(backspaceTouchDown), for: .touchDown)
+        backspaceButton.addTarget(
+            self,
+            action: #selector(backspaceTouchUp),
+            for: [.touchUpInside, .touchUpOutside, .touchCancel]
+        )
+
+        sendButton.translatesAutoresizingMaskIntoConstraints = false
+        sendButton.setTitle("发送", for: .normal)
+        sendButton.setTitleColor(.white, for: .normal)
+        sendButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .semibold)
+        sendButton.backgroundColor = brandColor
+        sendButton.layer.cornerRadius = 11
+        sendButton.accessibilityLabel = "发送输入框里的文字"
+        sendButton.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
+        sendButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        sendButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        inputControlsStack.translatesAutoresizingMaskIntoConstraints = false
+        inputControlsStack.axis = .horizontal
+        inputControlsStack.alignment = .center
+        inputControlsStack.spacing = 6
+        inputControlsStack.distribution = .fill
+        inputControlsStack.addArrangedSubview(backspaceButton)
+        inputControlsStack.addArrangedSubview(sendButton)
+
         cardView.addSubview(analysisLabel)
         cardView.addSubview(copyButton)
         cardView.addSubview(allButton)
         cardView.addSubview(replyLabel)
+
+        loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
+        loadingIndicator.color = brandColor
+        loadingIndicator.hidesWhenStopped = true
+        cardView.addSubview(loadingIndicator)
 
         let headerStack = UIStackView(arrangedSubviews: [globeButton, brandLabel])
         headerStack.translatesAutoresizingMaskIntoConstraints = false
@@ -321,6 +370,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.addSubview(modeControl)
         contentView.addSubview(cardView)
         contentView.addSubview(bottomStack)
+        contentView.addSubview(inputControlsStack)
 
         NSLayoutConstraint.activate([
             contentView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -380,6 +430,9 @@ final class KeyboardViewController: UIInputViewController {
             allButton.widthAnchor.constraint(equalToConstant: 42),
             allButton.heightAnchor.constraint(equalToConstant: 26),
 
+            loadingIndicator.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -14),
+            loadingIndicator.centerYAnchor.constraint(equalTo: analysisLabel.centerYAnchor),
+
             replyLabel.topAnchor.constraint(equalTo: analysisLabel.bottomAnchor, constant: 6),
             replyLabel.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 12),
             replyLabel.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -12),
@@ -396,8 +449,17 @@ final class KeyboardViewController: UIInputViewController {
 
             bottomStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
             bottomStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-            bottomStack.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
-            bottomStack.heightAnchor.constraint(equalToConstant: 36)
+            bottomStack.bottomAnchor.constraint(equalTo: inputControlsStack.topAnchor, constant: -6),
+            bottomStack.heightAnchor.constraint(equalToConstant: 36),
+
+            inputControlsStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+            inputControlsStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+            inputControlsStack.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+            inputControlsStack.heightAnchor.constraint(equalToConstant: 36),
+
+            backspaceButton.widthAnchor.constraint(equalToConstant: 62),
+            backspaceButton.heightAnchor.constraint(equalToConstant: 36),
+            sendButton.heightAnchor.constraint(equalToConstant: 36)
         ])
 
         configureSettingsView()
@@ -849,6 +911,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showMessage(_ message: String, title: String) {
         cancelAIRequest()
+        loadingIndicator.stopAnimating()
         aiFailureDiagnostic = nil
         insertResetWorkItem?.cancel()
         copyResetWorkItem?.cancel()
@@ -917,6 +980,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func generateLocalReplies(note: String? = nil) {
+        loadingIndicator.stopAnimating()
         guard engine.isAvailable else {
             showMessage("本地回复库没有加载成功，请重新安装一次。", title: "生成失败")
             return
@@ -970,6 +1034,7 @@ final class KeyboardViewController: UIInputViewController {
         replyLabel.attributedText = styledText("AI 正在看她发的这句话，稍等几秒…")
         pageLabel.text = "0/0"
         updateActionButtons()
+        loadingIndicator.startAnimating()
 
         var providers: [AIProvider] = []
         if !aiKey.isEmpty, let url = URL(string: "https://open.bigmodel.cn/api/paas/v4/chat/completions") {
@@ -1333,6 +1398,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func applyAIResult(_ result: AIResult) {
+        loadingIndicator.stopAnimating()
         aiFailureDiagnostic = nil
         replies = result.replies
         replyIndex = 0
@@ -1487,6 +1553,47 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         showAllCandidates()
+    }
+
+    @objc private func backspaceTouchDown() {
+        textDocumentProxy.deleteBackward()
+        stopDeleteTimers()
+        let delay = Timer(timeInterval: 0.35, repeats: false) { [weak self] _ in
+            guard let self = self else {
+                return
+            }
+            let repeatTimer = Timer(timeInterval: 0.09, repeats: true) { [weak self] _ in
+                self?.textDocumentProxy.deleteBackward()
+            }
+            self.deleteRepeatTimer = repeatTimer
+            RunLoop.main.add(repeatTimer, forMode: .common)
+        }
+        deleteDelayTimer = delay
+        RunLoop.main.add(delay, forMode: .common)
+    }
+
+    @objc private func backspaceTouchUp() {
+        stopDeleteTimers()
+    }
+
+    private func stopDeleteTimers() {
+        deleteDelayTimer?.invalidate()
+        deleteDelayTimer = nil
+        deleteRepeatTimer?.invalidate()
+        deleteRepeatTimer = nil
+    }
+
+    @objc private func sendTapped() {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let selected = textDocumentProxy.selectedText ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        guard !(before + selected + after).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            sourceLabel.text = "输入框里还没有文字"
+            notificationFeedback.notificationOccurred(.warning)
+            return
+        }
+        textDocumentProxy.insertText("\n")
+        feedback.impactOccurred()
     }
 
     @objc private func modeChanged() {
