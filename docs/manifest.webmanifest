@@ -1,0 +1,27 @@
+{
+  "name": "心语键盘 · 高情商回复",
+  "short_name": "心语",
+  "description": "把她说的话变成有温度的回复。本机生成，不上传聊天内容。",
+  "lang": "zh-CN",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff3ef",
+  "theme_color": "#e95472",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

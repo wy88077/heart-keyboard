@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff0eb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171015" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="心语">
+  <meta name="description" content="把对方说的话粘贴进来，生成有温度、有分寸的高情商回复。全部在本机完成，不上传聊天内容。">
+  <title>心语键盘 · 高情商回复</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2.8l1.9 5.2 5.3 1.9-5.3 1.9L12 17l-1.9-5.2L4.8 9.9l5.3-1.9L12 2.8z"/><path d="M19 15.2l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4z"/><path d="M5 14.2l.7 1.8 1.8.7-1.8.7L5 19.2l-.7-1.8-1.8-.7 1.8-.7L5 14.2z"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="2.4"/><path d="M9.2 4.8V3.6c0-.7.5-1.2 1.2-1.2h3.2c.7 0 1.2.5 1.2 1.2v1.2"/><path d="M9 9.4h6M9 13h6M9 16.6h3.6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7c0-1.2-1-2.2-2.2-2.2H6.7c-1.2 0-2.2 1-2.2 2.2v6.6c0 1.2 1 2.2 2.2 2.2h1.8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l4.7 4.7L19.5 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 8.5V4.8M19.5 8.5h-3.7"/><path d="M4.5 15.5v3.7M4.5 15.5h3.7"/><path d="M18.4 8.5A7.6 7.6 0 0 0 5.4 7M5.6 15.5a7.6 7.6 0 0 0 13 1.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10.5" rx="2.5"/><path d="M8.2 10V7.5a3.8 3.8 0 0 1 7.6 0V10"/><path d="M12 14.2v2.6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3S4 15.2 4 9.2A4.5 4.5 0 0 1 12 6.4a4.5 4.5 0 0 1 8 2.8c0 6-8 11.1-8 11.1z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15.5V3.8M8.2 7.4L12 3.6l3.8 3.8"/><path d="M5 12.5v6.2c0 .9.7 1.6 1.6 1.6h10.8c.9 0 1.6-.7 1.6-1.6v-6.2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.4 7V4.8h5.2V7M7 7l.8 12.2c.1.8.7 1.4 1.5 1.4h5.4c.8 0 1.4-.6 1.5-1.4L17 7"/><path d="M10.2 10.7v6M13.8 10.7v6"/></symbol>
+  </svg>
+
+  <main class="app">
+    <header class="topbar">
+      <img class="brand-icon" src="./icons/icon-192.png" width="48" height="48" alt="">
+      <div class="brand-copy">
+        <div class="brand-name">心语键盘</div>
+        <div class="brand-tag">只给重要的人，认真回消息</div>
+      </div>
+      <div class="local-pill" title="回复全部在本机生成">
+        <span class="pulse-dot"></span>
+        本机生成
+      </div>
+    </header>
+
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">把她说的话，<br><span class="gradient-text">变成有温度的回复</span></h1>
+      <p>不用背话术。复制她的话，选好语气，挑一句最像你的。</p>
+    </section>
+
+    <section class="composer panel" aria-label="生成高情商回复">
+      <div class="field-head">
+        <label for="message">她说了什么？</label>
+        <div class="field-tools">
+          <button id="clear" class="mini-btn" type="button" aria-label="清空输入">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+          </button>
+          <button id="paste" class="mini-btn mini-btn-strong" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-clipboard"></use></svg>
+            粘贴
+          </button>
+        </div>
+      </div>
+
+      <textarea id="message" rows="3" maxlength="1000" enterkeyhint="done"
+        placeholder="例如：今天加班好累啊……"
+        aria-describedby="input-help"></textarea>
+      <div id="input-help" class="sr-only">先在聊天软件里复制对方的话，再点粘贴。也可以直接在这里输入。</div>
+
+      <div class="mode-block">
+        <span class="micro-label">你想要的感觉</span>
+        <div class="mode-chips" role="group" aria-label="选择关系语气">
+          <button class="mode-chip active" type="button" data-mode="amb" aria-pressed="true">暧昧</button>
+          <button class="mode-chip" type="button" data-mode="love" aria-pressed="false">恋爱</button>
+          <button class="mode-chip" type="button" data-mode="friend" aria-pressed="false">朋友</button>
+          <button class="mode-chip" type="button" data-mode="soothe" aria-pressed="false">哄人</button>
+        </div>
+        <div id="modeHint" class="mode-hint" aria-live="polite">有分寸地升温，适合还在试探的阶段。</div>
+      </div>
+
+      <button id="generate" class="primary-btn" type="button">
+        <svg class="icon icon-fill" aria-hidden="true"><use href="#i-sparkle"></use></svg>
+        生成高情商回复
+      </button>
+    </section>
+
+    <section id="output" class="output" aria-live="polite" hidden>
+      <div class="perception">
+        <span class="perception-dot"></span>
+        <span class="perception-label">我听到的是</span>
+        <span id="analysisText"></span>
+      </div>
+
+      <div id="replies" class="replies"></div>
+
+      <div class="batch-row">
+        <button id="again" class="secondary-btn" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+          换一批
+        </button>
+        <span class="batch-note">挑最像你的一句，改一两个字更自然</span>
+      </div>
+    </section>
+
+    <section id="empty" class="empty panel" aria-label="使用提示">
+      <div class="empty-head">
+        <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></div>
+        <div>
+          <h2>她的话一复制，这里就有回复</h2>
+          <p>不联网也能用。回复只在本地生成，不上传。</p>
+        </div>
+      </div>
+      <div class="sample-title">不知道从哪开始？点一句试试</div>
+      <div class="sample-list" id="samples">
+        <button class="sample-chip" type="button" data-text="今天加班好累啊，感觉整个人被掏空了">今天加班好累啊</button>
+        <button class="sample-chip" type="button" data-text="你怎么总是不回我消息">你怎么总是不回我消息</button>
+        <button class="sample-chip" type="button" data-text="我有点想你了">我有点想你了</button>
+        <button class="sample-chip" type="button" data-text="我睡不着">我睡不着</button>
+        <button class="sample-chip" type="button" data-text="我今天升职了！">我今天升职了</button>
+        <button class="sample-chip" type="button" data-text="你觉得我穿这条裙子好看吗">这条裙子好看吗</button>
+      </div>
+    </section>
+
+    <details class="tips panel">
+      <summary>
+        <span class="summary-left"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"></use></svg>三步用起来</span>
+        <span class="summary-arrow" aria-hidden="true">＋</span>
+      </summary>
+      <ol class="steps">
+        <li><strong>复制她的话</strong><span>在微信、QQ 或短信里，长按对方的消息 → 复制。</span></li>
+        <li><strong>粘贴并生成</strong><span>回到这里点「粘贴」，选好语气，选一句最像你会说的。</span></li>
+        <li><strong>复制发给她</strong><span>点回复右上角的「复制」，回聊天框长按粘贴，再发出去。</span></li>
+      </ol>
+      <p class="tips-note">高情商不是油腻，也不是套路。先接住她的情绪，再说你的话。</p>
+    </details>
+
+    <footer class="footer">
+      <div class="privacy-line">
+        <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+        回复在本机生成，聊天内容不会上传
+      </div>
+      <div class="install-line">
+        <svg class="icon" aria-hidden="true"><use href="#i-share"></use></svg>
+        想把它放在主屏幕？Safari 点「分享」→「添加到主屏幕」
+      </div>
+      <div class="fineprint">心语键盘 · 给她情绪价值，也保留你自己的温度</div>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./engine.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
