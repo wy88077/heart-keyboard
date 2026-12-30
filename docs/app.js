@@ -21,6 +21,9 @@
     "解释": "tag-warm",
     "确认": "tag-empathy",
     "落定": "tag-warm",
+    "猛夸": "tag-warm",
+    "彩虹屁": "tag-warm",
+    "贴心": "tag-action",
     "行动": "tag-action",
     "保证": "tag-action",
     "替代": "tag-action"
@@ -109,7 +112,7 @@
       },
       recent: []
     };
-    var intents = ["auto", "coquettish", "apologize", "invite", "refuse", "makeup"];
+    var intents = ["auto", "coquettish", "apologize", "invite", "refuse", "makeup", "simp"];
     var lengths = ["short", "normal", "triple"];
     var styles = ["restrained", "natural", "direct"];
     var counts = [3, 6];

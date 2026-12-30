@@ -65,7 +65,7 @@ const fixtures = [
 const failedFixtures = fixtures.filter(([text, expected]) => engine.analyze(text).id !== expected);
 
 const featureIssues = [];
-const newIntents = ["coquettish", "apologize", "invite", "refuse", "makeup"];
+const newIntents = ["coquettish", "apologize", "invite", "refuse", "makeup", "simp"];
 for (const intent of newIntents) {
   for (const mode of modes) {
     for (let page = 0; page < 6; page += 1) {

@@ -35,6 +35,7 @@ final class KeyboardViewController: UIInputViewController {
     private let aiEnabledDefaultsKey = "heartKeyboardAIEnabled"
     private let aiKeyDefaultsKey = "heartKeyboardZhipuKey"
     private let deepSeekKeyDefaultsKey = "heartKeyboardDeepSeekKey"
+    private let typingModeDefaultsKey = "heartKeyboardTypingMode"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
@@ -44,7 +45,8 @@ final class KeyboardViewController: UIInputViewController {
         SettingOption(key: "apologize", label: "道歉"),
         SettingOption(key: "invite", label: "约见面"),
         SettingOption(key: "refuse", label: "拒绝"),
-        SettingOption(key: "makeup", label: "冷战和好")
+        SettingOption(key: "makeup", label: "冷战和好"),
+        SettingOption(key: "simp", label: "舔狗")
     ]
 
     private let personalityOptions: [SettingOption] = [
@@ -64,6 +66,8 @@ final class KeyboardViewController: UIInputViewController {
     private let styleLabels = ["克制", "自然", "直球"]
 
     private let contentView = UIView()
+    private let typingModeControl = UISegmentedControl(items: ["打字", "高情商"])
+    private let headerStack = UIStackView()
     private let globeButton = UIButton(type: .system)
     private let brandLabel = UILabel()
     private let readButton = UIButton(type: .system)
@@ -84,6 +88,13 @@ final class KeyboardViewController: UIInputViewController {
     private let inputControlsStack = UIStackView()
     private let backspaceButton = UIButton(type: .system)
     private let sendButton = UIButton(type: .system)
+
+    private lazy var typingView: TypingKeyboardView = {
+        let view = TypingKeyboardView(brandColor: brandColor)
+        view.delegate = self
+        return view
+    }()
+    private lazy var pinyinBridge = PinyinBridge()
 
     private let settingsView = UIView()
     private let intentButton = UIButton(type: .system)
@@ -122,6 +133,8 @@ final class KeyboardViewController: UIInputViewController {
     private var aiKeyTitleResetWorkItem: DispatchWorkItem?
     private let loadingIndicator = UIActivityIndicatorView(style: .medium)
     private var recentReplies: [String] = []
+    private var isTypingMode = true
+    private var lastPinyinState: PinyinState?
 
     private var insertResetWorkItem: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
@@ -166,8 +179,25 @@ final class KeyboardViewController: UIInputViewController {
         contentView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentView)
 
-        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 336)
+        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 366)
         heightConstraint.priority = UILayoutPriority(999)
+
+        typingModeControl.translatesAutoresizingMaskIntoConstraints = false
+        typingModeControl.selectedSegmentIndex = isTypingMode ? 0 : 1
+        typingModeControl.selectedSegmentTintColor = brandColor
+        typingModeControl.backgroundColor = .tertiarySystemFill
+        typingModeControl.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: UIColor.white
+        ], for: .selected)
+        typingModeControl.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: UIColor.label
+        ], for: .normal)
+        typingModeControl.accessibilityLabel = "切换打字或高情商回复"
+        typingModeControl.addAction(UIAction { [weak self] _ in
+            self?.typingModeChanged()
+        }, for: .valueChanged)
 
         globeButton.translatesAutoresizingMaskIntoConstraints = false
         globeButton.setImage(UIImage(systemName: "globe"), for: .normal)
@@ -350,11 +380,14 @@ final class KeyboardViewController: UIInputViewController {
         loadingIndicator.hidesWhenStopped = true
         cardView.addSubview(loadingIndicator)
 
-        let headerStack = UIStackView(arrangedSubviews: [globeButton, brandLabel])
         headerStack.translatesAutoresizingMaskIntoConstraints = false
         headerStack.axis = .horizontal
         headerStack.alignment = .center
         headerStack.spacing = 6
+        headerStack.addArrangedSubview(globeButton)
+        headerStack.addArrangedSubview(brandLabel)
+
+        typingView.isHidden = true
 
         let bottomStack = UIStackView(arrangedSubviews: [
             previousButton, pageLabel, nextButton, againButton, insertButton
@@ -366,6 +399,7 @@ final class KeyboardViewController: UIInputViewController {
         bottomStack.distribution = .fill
 
         contentView.addSubview(headerStack)
+        contentView.addSubview(typingModeControl)
         contentView.addSubview(readButton)
         contentView.addSubview(dismissButton)
         contentView.addSubview(settingsButton)
@@ -374,6 +408,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.addSubview(cardView)
         contentView.addSubview(bottomStack)
         contentView.addSubview(inputControlsStack)
+        contentView.addSubview(typingView)
 
         NSLayoutConstraint.activate([
             contentView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -385,7 +420,12 @@ final class KeyboardViewController: UIInputViewController {
             globeButton.widthAnchor.constraint(equalToConstant: 34),
             globeButton.heightAnchor.constraint(equalToConstant: 34),
 
-            headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            typingModeControl.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            typingModeControl.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            typingModeControl.widthAnchor.constraint(equalToConstant: 168),
+            typingModeControl.heightAnchor.constraint(equalToConstant: 28),
+
+            headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 38),
             headerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
             headerStack.heightAnchor.constraint(equalToConstant: 34),
             headerStack.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor, constant: -6),
@@ -461,7 +501,12 @@ final class KeyboardViewController: UIInputViewController {
             inputControlsStack.heightAnchor.constraint(equalToConstant: 78),
 
             backspaceButton.heightAnchor.constraint(equalToConstant: 36),
-            sendButton.heightAnchor.constraint(equalToConstant: 36)
+            sendButton.heightAnchor.constraint(equalToConstant: 36),
+
+            typingView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 4),
+            typingView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
+            typingView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
+            typingView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4)
         ])
 
         configureSettingsView()
@@ -470,6 +515,7 @@ final class KeyboardViewController: UIInputViewController {
         copyButton.isHidden = true
         updateActionButtons()
         updateGlobeVisibility()
+        updateTypingMode()
         feedback.prepare()
     }
 
@@ -809,6 +855,7 @@ final class KeyboardViewController: UIInputViewController {
         aiEnabled = defaults.object(forKey: aiEnabledDefaultsKey) as? Bool ?? true
         aiKey = defaults.string(forKey: aiKeyDefaultsKey) ?? ""
         deepSeekKey = defaults.string(forKey: deepSeekKeyDefaultsKey) ?? ""
+        isTypingMode = defaults.object(forKey: typingModeDefaultsKey) as? Bool ?? true
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -861,6 +908,104 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateGlobeVisibility() {
         globeButton.isHidden = !needsInputModeSwitchKey
+    }
+
+    private func typingModeChanged() {
+        let wantsTyping = typingModeControl.selectedSegmentIndex == 0
+        guard wantsTyping != isTypingMode else {
+            return
+        }
+        if !wantsTyping {
+            commitPinyinCompositionIfNeeded()
+        }
+        isTypingMode = wantsTyping
+        UserDefaults.standard.set(isTypingMode, forKey: typingModeDefaultsKey)
+        updateTypingMode()
+        feedback.impactOccurred()
+    }
+
+    private func updateTypingMode() {
+        typingModeControl.selectedSegmentIndex = isTypingMode ? 0 : 1
+        typingView.isHidden = !isTypingMode
+        readButton.isHidden = isTypingMode
+        sourceLabel.isHidden = isTypingMode
+        modeControl.isHidden = isTypingMode
+        cardView.isHidden = isTypingMode
+        bottomStack.isHidden = isTypingMode
+        inputControlsStack.isHidden = isTypingMode
+
+        if isTypingMode {
+            syncPinyinMode()
+        } else {
+            if lastPinyinState != nil {
+                _ = pinyinBridge.reset()
+            }
+            lastPinyinState = nil
+            typingView.clearCandidates()
+        }
+    }
+
+    private func syncPinyinMode() {
+        guard typingView.mode == .pinyin26 || typingView.mode == .pinyin9 else {
+            lastPinyinState = nil
+            typingView.clearCandidates()
+            return
+        }
+        guard pinyinBridge.isAvailable else {
+            showPinyinUnavailable()
+            return
+        }
+        let engineMode = typingView.mode == .pinyin9 ? "t9" : "pinyin"
+        if let state = pinyinBridge.setMode(engineMode) {
+            pinyinBridge.setContext(textDocumentProxy.documentContextBeforeInput ?? "")
+            applyPinyinState(state)
+        } else {
+            showPinyinUnavailable()
+        }
+    }
+
+    private func showPinyinUnavailable() {
+        lastPinyinState = nil
+        typingView.updateCandidates(preedit: "拼音不可用", candidates: [], page: 0, pageCount: 1)
+    }
+
+    private func applyPinyinState(_ state: PinyinState) {
+        lastPinyinState = state
+        typingView.updateCandidates(
+            preedit: state.display,
+            candidates: state.candidates,
+            page: state.page,
+            pageCount: state.pageCount
+        )
+    }
+
+    private func handlePinyinAction(_ action: PinyinActionResult) {
+        if action.result.type == "commit", let text = action.result.text, !text.isEmpty {
+            textDocumentProxy.insertText(text)
+            pinyinBridge.committed(text)
+            feedback.impactOccurred()
+        }
+        if lastPinyinState != nil || action.result.type == "commit" {
+            pinyinBridge.setContext(textDocumentProxy.documentContextBeforeInput ?? "")
+        }
+        applyPinyinState(action.state)
+    }
+
+    private func commitPinyinCompositionIfNeeded() {
+        guard let state = lastPinyinState, !state.preedit.isEmpty, pinyinBridge.isAvailable else {
+            return
+        }
+        if let action = pinyinBridge.key("space") {
+            handlePinyinAction(action)
+        }
+    }
+
+    private func insertTypedText(_ text: String) {
+        textDocumentProxy.insertText(text)
+        if lastPinyinState != nil {
+            pinyinBridge.setContext(textDocumentProxy.documentContextBeforeInput ?? "")
+        }
+        feedback.impactOccurred()
     }
 
     private func currentMessages() -> [String] {
@@ -1289,6 +1434,9 @@ final class KeyboardViewController: UIInputViewController {
         let intentLabel = settingsIntent == "auto"
             ? "自动判断她的意图"
             : optionLabel(settingsIntent, options: intentOptions)
+        let intentNote = settingsIntent == "simp"
+            ? "：特别会夸她、拍马屁、说彩虹屁，嘴甜热情，但不能低俗、油腻或贬低自己。"
+            : ""
 
         var seen = Set<String>()
         let avoid = (extraAvoid + recentReplies).filter { text in
@@ -1302,6 +1450,7 @@ final class KeyboardViewController: UIInputViewController {
         不要油腻、不说教、不卑微、不编造用户没说过的事实；可以适度推进关系，但不能冒犯。
         如果她问“结婚了吗”“多大了”“有对象吗”这类个人信息或试探感情的问题，必须按字面真实回答，再自然接话，不能装傻或答非所问。
         如果她只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
+        如果场景是“舔狗”/彩虹屁，要明显更会夸她、顺着她，但保持体面，不要低俗、油腻或卑微。
         回复里不要复述她的原话，不要加序号，不要写“回复：”之类的前缀。
         输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
         {"analysis":"一句很短的分析","replies":[{"tag":"接住","text":"完整回复","messages":["要发送的文本"]}]}
@@ -1314,7 +1463,7 @@ final class KeyboardViewController: UIInputViewController {
 
         let user = """
         关系阶段：\(modeLabel)。\(modeNote)
-        场景：\(intentLabel)
+        场景：\(intentLabel)\(intentNote)
         长度：\(lengthLabel)
         风格：\(styleLabel)。\(styleNote)
         她的性格：\(personalityLabel)。\(personalityNote)
@@ -1512,7 +1661,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func settingsDoneTapped() {
         settingsView.isHidden = true
-        guard !sourceText.isEmpty else {
+        guard !isTypingMode, !sourceText.isEmpty else {
             return
         }
         batchPage = 0
@@ -1796,5 +1945,133 @@ final class KeyboardViewController: UIInputViewController {
         }
         insertResetWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+}
+
+extension KeyboardViewController: TypingKeyboardViewDelegate {
+    func typingKeyboardView(_ view: TypingKeyboardView, didChangeMode mode: TypingMode) {
+        let hadPinyinState = lastPinyinState != nil
+        commitPinyinCompositionIfNeeded()
+        if hadPinyinState {
+            _ = pinyinBridge.reset()
+        }
+        lastPinyinState = nil
+
+        if mode == .pinyin26 || mode == .pinyin9 {
+            guard pinyinBridge.isAvailable else {
+                showPinyinUnavailable()
+                return
+            }
+            let engineMode = mode == .pinyin9 ? "t9" : "pinyin"
+            if let state = pinyinBridge.setMode(engineMode) {
+                pinyinBridge.setContext(textDocumentProxy.documentContextBeforeInput ?? "")
+                applyPinyinState(state)
+            } else {
+                showPinyinUnavailable()
+            }
+        } else {
+            typingView.clearCandidates()
+        }
+    }
+
+    func typingKeyboardView(_ view: TypingKeyboardView, didInput text: String) {
+        let mode = view.mode
+        if mode == .pinyin26 || mode == .pinyin9 {
+            let isPinyinKey: Bool
+            if mode == .pinyin26 {
+                if text.count == 1, let scalar = text.unicodeScalars.first {
+                    isPinyinKey = scalar.value >= 97 && scalar.value <= 122
+                } else {
+                    isPinyinKey = false
+                }
+            } else {
+                isPinyinKey = text.count == 1 && "23456789".contains(text)
+            }
+
+            if isPinyinKey {
+                guard pinyinBridge.isAvailable else {
+                    showPinyinUnavailable()
+                    return
+                }
+                if let action = pinyinBridge.char(text) {
+                    handlePinyinAction(action)
+                    feedback.impactOccurred()
+                } else {
+                    showPinyinUnavailable()
+                }
+                return
+            }
+
+            commitPinyinCompositionIfNeeded()
+        }
+        insertTypedText(text)
+    }
+
+    func typingKeyboardViewDidBackspace(_ view: TypingKeyboardView) {
+        if view.mode == .pinyin26 || view.mode == .pinyin9,
+           let state = lastPinyinState,
+           !state.preedit.isEmpty,
+           pinyinBridge.isAvailable,
+           let action = pinyinBridge.key("back") {
+            handlePinyinAction(action)
+            feedback.impactOccurred()
+            return
+        }
+
+        textDocumentProxy.deleteBackward()
+        if lastPinyinState != nil {
+            pinyinBridge.setContext(textDocumentProxy.documentContextBeforeInput ?? "")
+        }
+        feedback.impactOccurred()
+    }
+
+    func typingKeyboardViewDidSpace(_ view: TypingKeyboardView) {
+        if view.mode == .pinyin26 || view.mode == .pinyin9,
+           let state = lastPinyinState,
+           !state.preedit.isEmpty,
+           pinyinBridge.isAvailable,
+           let action = pinyinBridge.key("space") {
+            handlePinyinAction(action)
+            feedback.impactOccurred()
+            return
+        }
+        insertTypedText(" ")
+    }
+
+    func typingKeyboardViewDidCommitFirst(_ view: TypingKeyboardView) {
+        guard view.mode == .pinyin26 || view.mode == .pinyin9,
+              let state = lastPinyinState,
+              !state.preedit.isEmpty,
+              pinyinBridge.isAvailable,
+              let action = pinyinBridge.select(0) else {
+            return
+        }
+        handlePinyinAction(action)
+        feedback.impactOccurred()
+    }
+
+    func typingKeyboardViewDidSend(_ view: TypingKeyboardView) {
+        commitPinyinCompositionIfNeeded()
+        sendTapped()
+    }
+
+    func typingKeyboardView(_ view: TypingKeyboardView, didSelectCandidateAt index: Int) {
+        guard view.mode == .pinyin26 || view.mode == .pinyin9,
+              pinyinBridge.isAvailable,
+              let action = pinyinBridge.select(index) else {
+            return
+        }
+        handlePinyinAction(action)
+        feedback.impactOccurred()
+    }
+
+    func typingKeyboardView(_ view: TypingKeyboardView, didRequestPageChange delta: Int) {
+        guard view.mode == .pinyin26 || view.mode == .pinyin9,
+              pinyinBridge.isAvailable,
+              let action = pinyinBridge.key(delta < 0 ? "pgup" : "pgdn") else {
+            return
+        }
+        handlePinyinAction(action)
+        feedback.impactOccurred()
     }
 }
