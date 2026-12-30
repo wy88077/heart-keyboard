@@ -191,7 +191,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("本地模式不上传，AI 模式会联网")
                         .font(.system(size: 16, weight: .bold))
-                    Text("关掉 AI 回复时，内容全部由键盘内置规则在本地生成，不联网。开启 AI 回复后，她的话会发给智谱 GLM-4.7-Flash 或免费备用 AI 接口来生成回复；可以在键盘齿轮里随时关闭 AI。")
+                    Text("关掉 AI 回复时，内容全部由键盘内置规则在本地生成，不联网。开启 AI 回复后，她的话会发给智谱免费模型或免费备用 AI 接口来生成回复；可以在键盘齿轮里随时关闭 AI。")
                         .font(.system(size: 12.5))
                         .lineSpacing(3)
                         .foregroundStyle(.secondary)

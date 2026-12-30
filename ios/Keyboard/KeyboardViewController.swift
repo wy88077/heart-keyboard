@@ -110,6 +110,8 @@ final class KeyboardViewController: UIInputViewController {
     private var aiKey = ""
     private var aiRequestTask: URLSessionDataTask?
     private var aiRequestID = UUID()
+    private var aiFailures: [String] = []
+    private var aiFailureDiagnostic: String?
     private var recentReplies: [String] = []
 
     private var insertResetWorkItem: DispatchWorkItem?
@@ -847,6 +849,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showMessage(_ message: String, title: String) {
         cancelAIRequest()
+        aiFailureDiagnostic = nil
         insertResetWorkItem?.cancel()
         copyResetWorkItem?.cancel()
         replies = []
@@ -904,6 +907,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !sourceText.isEmpty else {
             return
         }
+        aiFailureDiagnostic = nil
         cancelAIRequest()
         if aiEnabled {
             generateWithAI(extraAvoid: extraAvoid)
@@ -951,6 +955,8 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         cancelAIRequest()
+        aiFailures = []
+        aiFailureDiagnostic = nil
         let requestID = UUID()
         aiRequestID = requestID
 
@@ -975,6 +981,14 @@ final class KeyboardViewController: UIInputViewController {
                 extraHeaders: [:],
                 extraBody: ["thinking": ["type": "disabled"]]
             ))
+            providers.append(AIProvider(
+                name: "智谱 GLM-4.6V-Flash",
+                url: url,
+                model: "glm-4.6v-flash",
+                authorization: "Bearer \(aiKey)",
+                extraHeaders: [:],
+                extraBody: [:]
+            ))
         }
         if let url = URL(string: "https://text.pollinations.ai/openai") {
             providers.append(AIProvider(
@@ -991,7 +1005,7 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         guard !providers.isEmpty else {
-            generateLocalReplies(note: "AI 暂时不可用，先用本地")
+            finishAIFailure()
             return
         }
 
@@ -1010,7 +1024,7 @@ final class KeyboardViewController: UIInputViewController {
         requestID: UUID
     ) {
         guard index < providers.count else {
-            generateLocalReplies(note: "AI 暂时连不上，先用本地")
+            finishAIFailure()
             return
         }
 
@@ -1042,7 +1056,8 @@ final class KeyboardViewController: UIInputViewController {
                 guard let self = self, self.aiRequestID == requestID else {
                     return
                 }
-                if error != nil {
+                if let error = error {
+                    self.recordAIFailure(provider, error: error)
                     self.sendAIRequest(
                         providers: providers,
                         index: index + 1,
@@ -1056,6 +1071,11 @@ final class KeyboardViewController: UIInputViewController {
                     let http = response as? HTTPURLResponse,
                     (200..<300).contains(http.statusCode)
                 else {
+                    self.recordAIFailure(
+                        provider,
+                        status: (response as? HTTPURLResponse)?.statusCode,
+                        data: data
+                    )
                     self.sendAIRequest(
                         providers: providers,
                         index: index + 1,
@@ -1068,6 +1088,7 @@ final class KeyboardViewController: UIInputViewController {
                     let result = try self.parseAIResponse(data, provider: provider.name)
                     self.applyAIResult(result)
                 } catch {
+                    self.recordAIFailure(provider, parseFailure: true)
                     self.sendAIRequest(
                         providers: providers,
                         index: index + 1,
@@ -1079,6 +1100,57 @@ final class KeyboardViewController: UIInputViewController {
         }
         aiRequestTask = task
         task.resume()
+    }
+
+    private func recordAIFailure(
+        _ provider: AIProvider,
+        status: Int? = nil,
+        data: Data? = nil,
+        error: Error? = nil,
+        parseFailure: Bool = false
+    ) {
+        let shortName: String
+        if provider.name.contains("4.6") {
+            shortName = "智谱4.6V"
+        } else if provider.name.contains("4.7") {
+            shortName = "智谱4.7"
+        } else if provider.name == "Pollinations" {
+            shortName = "备用"
+        } else {
+            shortName = provider.name
+        }
+
+        var reason = "网络"
+        if error == nil {
+            if parseFailure {
+                reason = "格式"
+            } else if let status = status {
+                reason = "\(status)"
+                if
+                    let data = data,
+                    let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                    let errorObject = object["error"] as? [String: Any]
+                {
+                    if let code = errorObject["code"] as? String, !code.isEmpty {
+                        reason = code == "FREE_LIMIT" ? "限流" : code
+                    } else if let code = errorObject["code"] as? Int {
+                        reason = "\(code)"
+                    }
+                }
+            } else {
+                reason = "错误"
+            }
+        }
+        aiFailures.append("\(shortName)=\(reason)")
+    }
+
+    private func finishAIFailure() {
+        if aiKey.isEmpty {
+            aiFailures.insert("未设置Key", at: 0)
+        }
+        aiFailureDiagnostic = aiFailures.isEmpty ? "未知原因" : aiFailures.joined(separator: "；")
+        generateLocalReplies()
+        analysisLabel.text = "AI 失败，先用本地"
     }
 
     private func buildAIMessages(extraAvoid: [String]) -> [[String: String]] {
@@ -1261,6 +1333,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func applyAIResult(_ result: AIResult) {
+        aiFailureDiagnostic = nil
         replies = result.replies
         replyIndex = 0
         tripleIndex = 0
@@ -1286,16 +1359,35 @@ final class KeyboardViewController: UIInputViewController {
             let numbered = messages.enumerated().map { index, message in
                 "\(index + 1). \(message)"
             }.joined(separator: "\n")
-            replyLabel.attributedText = styledText(numbered, fontSize: 13.5)
+            replyLabel.attributedText = replyDisplayText(styledText(numbered, fontSize: 13.5))
             copyButton.isHidden = true
         } else {
             tripleIndex = 0
-            replyLabel.attributedText = styledText(reply.text)
+            replyLabel.attributedText = replyDisplayText(styledText(reply.text))
             copyButton.isHidden = false
         }
 
         pageLabel.text = "\(replyIndex + 1)/\(replies.count)"
         updateActionButtons()
+    }
+
+    private func replyDisplayText(_ body: NSAttributedString) -> NSAttributedString {
+        guard let diagnostic = aiFailureDiagnostic, !diagnostic.isEmpty else {
+            return body
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2
+        let prefix = NSAttributedString(
+            string: "AI连不上：\(diagnostic)\n",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: UIColor.systemOrange,
+                .paragraphStyle: paragraph
+            ]
+        )
+        let combined = NSMutableAttributedString(attributedString: prefix)
+        combined.append(body)
+        return combined
     }
 
     @objc private func readClipboardTapped() {
