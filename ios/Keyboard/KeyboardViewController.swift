@@ -35,6 +35,7 @@ final class KeyboardViewController: UIInputViewController {
     private let aiEnabledDefaultsKey = "heartKeyboardAIEnabled"
     private let aiKeyDefaultsKey = "heartKeyboardZhipuKey"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
+    private let notificationFeedback = UINotificationFeedbackGenerator()
 
     private let intentOptions: [SettingOption] = [
         SettingOption(key: "auto", label: "自动识别"),
@@ -1377,7 +1378,7 @@ final class KeyboardViewController: UIInputViewController {
         let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard key.count >= 20, key.contains("."), !key.contains(where: { $0.isWhitespace }) else {
             aiKeyButton.setTitle("复制Key", for: .normal)
-            feedback.notificationOccurred(.error)
+            notificationFeedback.notificationOccurred(.error)
             return
         }
         aiKey = key
@@ -1386,7 +1387,7 @@ final class KeyboardViewController: UIInputViewController {
         aiSwitch.isOn = true
         UserDefaults.standard.set(true, forKey: aiEnabledDefaultsKey)
         aiKeyButton.setTitle("已设Key", for: .normal)
-        feedback.notificationOccurred(.success)
+        notificationFeedback.notificationOccurred(.success)
     }
 
     @objc private func allCandidatesTapped() {
