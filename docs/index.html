@@ -77,6 +77,55 @@
         <div id="modeHint" class="mode-hint" aria-live="polite">有分寸地升温，适合还在试探的阶段。</div>
       </div>
 
+      <div class="advanced-block">
+        <span class="micro-label">场景</span>
+        <div class="intent-chips" id="intentChips" role="group" aria-label="选择场景">
+          <button class="intent-chip active" type="button" data-intent="auto" aria-pressed="true">自动</button>
+          <button class="intent-chip" type="button" data-intent="coquettish" aria-pressed="false">撒娇</button>
+          <button class="intent-chip" type="button" data-intent="apologize" aria-pressed="false">道歉</button>
+          <button class="intent-chip" type="button" data-intent="invite" aria-pressed="false">约见面</button>
+          <button class="intent-chip" type="button" data-intent="refuse" aria-pressed="false">拒绝</button>
+          <button class="intent-chip" type="button" data-intent="makeup" aria-pressed="false">和好</button>
+        </div>
+
+        <div class="style-row">
+          <div class="style-group">
+            <span class="micro-label">长度</span>
+            <div class="option-chips" id="lengthChips" role="group" aria-label="选择回复长度">
+              <button class="option-chip" type="button" data-length="short" aria-pressed="false">短句</button>
+              <button class="option-chip active" type="button" data-length="normal" aria-pressed="true">标准</button>
+              <button class="option-chip" type="button" data-length="triple" aria-pressed="false">三连发</button>
+            </div>
+          </div>
+          <div class="style-group">
+            <span class="micro-label">风格</span>
+            <div class="option-chips" id="styleChips" role="group" aria-label="选择回复风格">
+              <button class="option-chip" type="button" data-style="restrained" aria-pressed="false">克制</button>
+              <button class="option-chip active" type="button" data-style="natural" aria-pressed="true">自然</button>
+              <button class="option-chip" type="button" data-style="direct" aria-pressed="false">直球</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-row">
+          <label class="profile-label" for="personalitySelect">她的性格</label>
+          <select id="personalitySelect" class="personality-select">
+            <option value="default">默认（先看高情商）</option>
+            <option value="sensitive">敏感细腻</option>
+            <option value="slow">理性慢热</option>
+            <option value="lively">活泼直率</option>
+            <option value="direct">直来直往</option>
+            <option value="independent">独立有主见</option>
+            <option value="clingy">爱撒娇</option>
+            <option value="tough">嘴硬心软</option>
+          </select>
+          <label class="emoji-switch">
+            <input type="checkbox" id="emojiToggle">
+            <span>少量表情</span>
+          </label>
+        </div>
+      </div>
+
       <button id="generate" class="primary-btn" type="button">
         <svg class="icon icon-fill" aria-hidden="true"><use href="#i-sparkle"></use></svg>
         生成高情商回复
@@ -127,8 +176,8 @@
       </summary>
       <ol class="steps">
         <li><strong>复制她的话</strong><span>在微信、QQ 或短信里，长按对方的消息 → 复制。</span></li>
-        <li><strong>粘贴并生成</strong><span>回到这里点「粘贴」，选好语气，选一句最像你会说的。</span></li>
-        <li><strong>复制发给她</strong><span>点回复右上角的「复制」，回聊天框长按粘贴，再发出去。</span></li>
+        <li><strong>粘贴并生成</strong><span>回到这里点「粘贴」，选语气、场景、长度和她的性格，挑一句最像你会说的。</span></li>
+        <li><strong>复制发给她</strong><span>点回复右上角的「复制」，回聊天框长按粘贴，再发出去。三连发就按气泡一条条复制。</span></li>
       </ol>
       <p class="tips-note">高情商不是油腻，也不是套路。先接住她的情绪，再说你的话。</p>
     </details>

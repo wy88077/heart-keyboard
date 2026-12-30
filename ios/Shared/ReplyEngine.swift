@@ -4,6 +4,14 @@ import JavaScriptCore
 struct ReplyOption: Decodable {
     let tag: String
     let text: String
+    let messages: [String]?
+
+    var displayMessages: [String] {
+        if let messages = messages, !messages.isEmpty {
+            return messages
+        }
+        return [text]
+    }
 }
 
 struct ReplyPayload: Decodable {
@@ -41,13 +49,16 @@ final class ReplyEngine {
         context != nil
     }
 
-    func generate(message: String, mode: String, page: Int) -> ReplyPayload? {
+    func generate(message: String, mode: String, page: Int, options: [String: Any] = [:]) -> ReplyPayload? {
+        let optionsData = try? JSONSerialization.data(withJSONObject: options, options: [])
+        let optionsJSON = optionsData.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+
         guard
             let context = context,
             let engine = context.objectForKeyedSubscript("HighEQEngine"),
             let result = engine.invokeMethod(
                 "generate",
-                withArguments: [message, mode, NSNumber(value: page)]
+                withArguments: [message, mode, NSNumber(value: page), optionsJSON]
             ),
             let json = result.toString(),
             let data = json.data(using: .utf8)

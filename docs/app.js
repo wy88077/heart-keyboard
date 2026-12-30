@@ -10,8 +10,18 @@
 
   var TAG_CLASS = {
     "接住": "tag-empathy",
+    "认错": "tag-empathy",
+    "表态": "tag-empathy",
+    "示弱": "tag-empathy",
     "升温": "tag-warm",
-    "行动": "tag-action"
+    "逗她": "tag-warm",
+    "共情": "tag-warm",
+    "试探": "tag-warm",
+    "邀约": "tag-warm",
+    "解释": "tag-warm",
+    "行动": "tag-action",
+    "保证": "tag-action",
+    "替代": "tag-action"
   };
 
   var engine = window.HighEQEngine;
@@ -29,14 +39,29 @@
   var samples = document.getElementById("samples");
   var toastEl = document.getElementById("toast");
   var installLine = document.querySelector(".install-line");
+  var intentChips = Array.prototype.slice.call(document.querySelectorAll(".intent-chip"));
+  var lengthChips = Array.prototype.slice.call(document.querySelectorAll(".option-chip[data-length]"));
+  var styleChips = Array.prototype.slice.call(document.querySelectorAll(".option-chip[data-style]"));
+  var personalitySelect = document.getElementById("personalitySelect");
+  var emojiToggle = document.getElementById("emojiToggle");
 
   var state = {
     mode: "amb",
     page: 0,
     replies: [],
     debounceTimer: null,
-    toastTimer: null
+    toastTimer: null,
+    settings: {
+      intent: "auto",
+      length: "normal",
+      style: "natural",
+      personality: "default",
+      emoji: false
+    },
+    recent: []
   };
+
+  var SETTINGS_KEY = "heart-keyboard-settings-v2";
 
   function readStoredMode() {
     try {
@@ -66,6 +91,116 @@
     if (persist) {
       storeMode(state.mode);
     }
+  }
+
+  function loadStoredSettings() {
+    var defaults = {
+      settings: {
+        intent: "auto",
+        length: "normal",
+        style: "natural",
+        personality: "default",
+        emoji: false
+      },
+      recent: []
+    };
+    var intents = ["auto", "coquettish", "apologize", "invite", "refuse", "makeup"];
+    var lengths = ["short", "normal", "triple"];
+    var styles = ["restrained", "natural", "direct"];
+    var personalities = ["default", "sensitive", "slow", "lively", "direct", "independent", "clingy", "tough"];
+
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || "null");
+      if (!parsed || typeof parsed !== "object") {
+        return defaults;
+      }
+      var settings = parsed.settings || {};
+      if (intents.indexOf(settings.intent) !== -1) {
+        defaults.settings.intent = settings.intent;
+      }
+      if (lengths.indexOf(settings.length) !== -1) {
+        defaults.settings.length = settings.length;
+      }
+      if (styles.indexOf(settings.style) !== -1) {
+        defaults.settings.style = settings.style;
+      }
+      if (personalities.indexOf(settings.personality) !== -1) {
+        defaults.settings.personality = settings.personality;
+      }
+      defaults.settings.emoji = settings.emoji === true;
+      if (Array.isArray(parsed.recent)) {
+        defaults.recent = parsed.recent.filter(function (item) {
+          return typeof item === "string" && item.length > 0;
+        }).slice(0, 20);
+      }
+    } catch (error) {
+      return defaults;
+    }
+    return defaults;
+  }
+
+  function persistSettings() {
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        settings: state.settings,
+        recent: state.recent
+      }));
+    } catch (error) {
+      /* 隐私模式下忽略存储失败 */
+    }
+  }
+
+  function syncSettingsUI() {
+    intentChips.forEach(function (chip) {
+      var active = chip.getAttribute("data-intent") === state.settings.intent;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    lengthChips.forEach(function (chip) {
+      var active = chip.getAttribute("data-length") === state.settings.length;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    styleChips.forEach(function (chip) {
+      var active = chip.getAttribute("data-style") === state.settings.style;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    personalitySelect.value = state.settings.personality;
+    emojiToggle.checked = state.settings.emoji;
+  }
+
+  function settingChanged() {
+    persistSettings();
+    syncSettingsUI();
+    if (input.value.trim()) {
+      window.clearTimeout(state.debounceTimer);
+      generate({ resetPage: true, scroll: false });
+    }
+  }
+
+  function engineOptions() {
+    var options = {
+      intent: state.settings.intent,
+      length: state.settings.length,
+      style: state.settings.style,
+      personality: state.settings.personality,
+      emoji: state.settings.emoji
+    };
+    if (state.recent.length) {
+      options.avoid = state.recent.slice(0, 20);
+    }
+    return options;
+  }
+
+  function rememberUsed(reply) {
+    if (!reply || typeof reply.text !== "string" || !reply.text) {
+      return;
+    }
+    state.recent = [reply.text].concat(state.recent.filter(function (item) {
+      return item !== reply.text;
+    })).slice(0, 20);
+    persistSettings();
   }
 
   function toast(message) {
@@ -143,10 +278,44 @@
     state.replies = payload.replies;
     analysisText.textContent = payload.analysis;
 
+    function makeCopyButton(copyValue, ariaLabel, onCopied) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy-btn";
+      button.setAttribute("aria-label", ariaLabel);
+      button.appendChild(iconUse("i-copy"));
+      var label = document.createElement("span");
+      label.textContent = "复制";
+      button.appendChild(label);
+      button.addEventListener("click", function () {
+        copyText(copyValue).then(function () {
+          onCopied();
+          button.classList.add("copied");
+          label.textContent = "已复制";
+          button.setAttribute("aria-label", "已复制");
+          button.replaceChildren(iconUse("i-check"), label);
+          window.setTimeout(function () {
+            button.classList.remove("copied");
+            label.textContent = "复制";
+            button.setAttribute("aria-label", ariaLabel);
+            button.replaceChildren(iconUse("i-copy"), label);
+          }, 1800);
+        }).catch(function () {
+          toast("自动复制没成功，请长按文字手动复制");
+        });
+      });
+      return button;
+    }
+
     payload.replies.forEach(function (reply, index) {
       var card = document.createElement("article");
       card.className = "reply-card";
       card.style.setProperty("--i", String(index));
+
+      var messages = Array.isArray(reply.messages) && reply.messages.length > 0
+        ? reply.messages
+        : [reply.text];
+      var isTriple = messages.length > 1;
 
       var head = document.createElement("div");
       head.className = "reply-head";
@@ -156,39 +325,58 @@
       tag.textContent = reply.tag;
       head.appendChild(tag);
 
-      var copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "copy-btn";
-      copyBtn.setAttribute("aria-label", "复制第 " + (index + 1) + " 条回复");
-      copyBtn.appendChild(iconUse("i-copy"));
-      var copyLabel = document.createElement("span");
-      copyLabel.textContent = "复制";
-      copyBtn.appendChild(copyLabel);
-      copyBtn.addEventListener("click", function () {
-        copyText(reply.text).then(function () {
-          copyBtn.classList.add("copied");
-          copyLabel.textContent = "已复制";
-          copyBtn.setAttribute("aria-label", "已复制第 " + (index + 1) + " 条回复");
-          copyBtn.replaceChildren(iconUse("i-check"), copyLabel);
-          toast("已复制，回聊天框长按粘贴发送");
-          window.setTimeout(function () {
-            copyBtn.classList.remove("copied");
-            copyLabel.textContent = "复制";
-            copyBtn.setAttribute("aria-label", "复制第 " + (index + 1) + " 条回复");
-            copyBtn.replaceChildren(iconUse("i-copy"), copyLabel);
-          }, 1800);
-        }).catch(function () {
-          toast("自动复制没成功，请长按文字手动复制");
-        });
-      });
-      head.appendChild(copyBtn);
-
-      var text = document.createElement("p");
-      text.className = "reply-text";
-      text.textContent = reply.text;
+      if (isTriple) {
+        var splitBadge = document.createElement("span");
+        splitBadge.className = "split-badge";
+        splitBadge.textContent = "分 " + messages.length + " 条发";
+        head.appendChild(splitBadge);
+      } else {
+        var copyBtn = makeCopyButton(
+          reply.text,
+          "复制第 " + (index + 1) + " 条回复",
+          function () {
+            rememberUsed(reply);
+            toast("已复制，回聊天框长按粘贴发送");
+          }
+        );
+        head.appendChild(copyBtn);
+      }
 
       card.appendChild(head);
-      card.appendChild(text);
+
+      if (isTriple) {
+        var bubbles = document.createElement("div");
+        bubbles.className = "reply-bubbles";
+        messages.forEach(function (message, messageIndex) {
+          var bubble = document.createElement("div");
+          bubble.className = "reply-bubble";
+
+          var bubbleText = document.createElement("p");
+          bubbleText.className = "bubble-text";
+          bubbleText.textContent = message;
+
+          var bubbleCopy = makeCopyButton(
+            message,
+            "复制第 " + (messageIndex + 1) + " 条消息",
+            function () {
+              rememberUsed(reply);
+              toast("已复制第 " + (messageIndex + 1) + " 条，发完再复制下一条");
+            }
+          );
+          bubbleCopy.classList.add("bubble-copy");
+
+          bubble.appendChild(bubbleText);
+          bubble.appendChild(bubbleCopy);
+          bubbles.appendChild(bubble);
+        });
+        card.appendChild(bubbles);
+      } else {
+        var text = document.createElement("p");
+        text.className = "reply-text";
+        text.textContent = reply.text;
+        card.appendChild(text);
+      }
+
       replies.appendChild(card);
     });
 
@@ -213,7 +401,7 @@
 
     var payload;
     try {
-      payload = JSON.parse(engine.generate(text, state.mode, state.page));
+      payload = JSON.parse(engine.generate(text, state.mode, state.page, engineOptions()));
     } catch (error) {
       toast("生成出了点问题，请再试一次");
       return false;
@@ -314,6 +502,37 @@
     });
   });
 
+  intentChips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      state.settings.intent = chip.getAttribute("data-intent") || "auto";
+      settingChanged();
+    });
+  });
+
+  lengthChips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      state.settings.length = chip.getAttribute("data-length") || "normal";
+      settingChanged();
+    });
+  });
+
+  styleChips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      state.settings.style = chip.getAttribute("data-style") || "natural";
+      settingChanged();
+    });
+  });
+
+  personalitySelect.addEventListener("change", function () {
+    state.settings.personality = personalitySelect.value;
+    settingChanged();
+  });
+
+  emojiToggle.addEventListener("change", function () {
+    state.settings.emoji = emojiToggle.checked;
+    settingChanged();
+  });
+
   samples.addEventListener("click", function (event) {
     var target = event.target.closest(".sample-chip");
     if (!target) {
@@ -328,6 +547,10 @@
   }
 
   function init() {
+    var storedSettings = loadStoredSettings();
+    state.settings = storedSettings.settings;
+    state.recent = storedSettings.recent;
+    syncSettingsUI();
     setMode(readStoredMode(), false);
     if (isStandalone() && installLine) {
       installLine.hidden = true;

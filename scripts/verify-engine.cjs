@@ -61,16 +61,65 @@ const fixtures = [
 
 const failedFixtures = fixtures.filter(([text, expected]) => engine.analyze(text).id !== expected);
 
+const featureIssues = [];
+const newIntents = ["coquettish", "apologize", "invite", "refuse", "makeup"];
+for (const intent of newIntents) {
+  for (const mode of modes) {
+    for (let page = 0; page < 6; page += 1) {
+      const payload = JSON.parse(engine.generate("测试", mode, page, {
+        intent,
+        length: "triple",
+        emoji: true,
+        personality: "sensitive"
+      }));
+      if (!payload.ok || payload.scenario !== intent) {
+        featureIssues.push(`${intent}/${mode}/${page}: 场景没有生效`);
+        continue;
+      }
+      for (const reply of payload.replies) {
+        if (!Array.isArray(reply.messages) || reply.messages.length < 1) {
+          featureIssues.push(`${intent}/${mode}/${page}: 缺少三连发消息数组`);
+        }
+      }
+    }
+  }
+}
+
+for (const length of ["short", "normal", "triple"]) {
+  for (const style of ["restrained", "natural", "direct"]) {
+    for (const personality of Object.keys(engine.personalities)) {
+      const payload = JSON.parse(engine.generate("今天加班好累啊", "love", 0, {
+        length,
+        style,
+        personality,
+        emoji: true
+      }));
+      if (!payload.ok || payload.replies.length !== 3) {
+        featureIssues.push(`${length}/${style}/${personality}: 组合生成失败`);
+      }
+    }
+  }
+}
+
+const avoidedPayload = JSON.parse(engine.generate("今天加班好累啊", "amb", 0));
+const avoidedText = avoidedPayload.replies[0].text;
+const avoidPayload = JSON.parse(engine.generate("今天加班好累啊", "amb", 0, { avoid: [avoidedText] }));
+if (avoidPayload.replies[0].text === avoidedText) {
+  featureIssues.push("avoid: 最近用过的回复没有被避开");
+}
+
 console.log(`场景数量: ${engine.scenarios.length}`);
 console.log(`生成检查: ${engine.scenarios.length * modes.length * 6} 组`);
 console.log(`结构/标点/长度问题: ${issues.length}`);
 console.log(`意图识别用例: ${fixtures.length}，未通过: ${failedFixtures.length}`);
+console.log(`扩展功能检查（场景/长度/风格/性格/防重复）: 未通过 ${featureIssues.length}`);
 
-if (issues.length || failedFixtures.length) {
+if (issues.length || failedFixtures.length || featureIssues.length) {
   for (const issue of issues) console.error(issue);
   for (const [text, expected] of failedFixtures) {
     console.error(`识别不符: "${text}" -> 期望 ${expected}，实际 ${engine.analyze(text).id}`);
   }
+  for (const issue of featureIssues) console.error(issue);
   process.exit(1);
 }
 console.log("全部通过。");

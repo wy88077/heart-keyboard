@@ -13,6 +13,61 @@
     soothe: { label: "哄人", address: "乖，" }
   };
 
+  var INTENT_SCENARIOS = {
+    auto: "",
+    coquettish: "coquettish",
+    apologize: "apologize",
+    invite: "invite",
+    refuse: "refuse",
+    makeup: "makeup"
+  };
+
+  var LENGTHS = ["short", "normal", "triple"];
+  var STYLES = ["restrained", "natural", "direct"];
+
+  var PERSONALITIES = {
+    default: { label: "默认", phraseBias: null },
+    sensitive: {
+      label: "敏感细腻",
+      phraseBias: 0,
+      soften: true,
+      filter: ["别让我担心", "听话", "马上", "立刻"]
+    },
+    slow: {
+      label: "理性慢热",
+      phraseBias: 0,
+      soften: true,
+      filter: ["别让我担心", "听话", "马上", "立刻"]
+    },
+    lively: { label: "活泼直率", phraseBias: 2, direct: true },
+    direct: { label: "直来直往", phraseBias: 1, direct: true },
+    independent: {
+      label: "独立有主见",
+      phraseBias: 0,
+      filter: ["乖，", "听话", "别让我担心", "我帮你点", "我陪你点"]
+    },
+    clingy: { label: "爱撒娇", phraseBias: 2 },
+    tough: { label: "嘴硬心软", phraseBias: 1 }
+  };
+
+  var EMOJI_BY_MOOD = {
+    care: "🫂",
+    vent: "🫂",
+    conflict: "🫂",
+    reconcile: "🫂",
+    happy: "✨",
+    flirt: "😏",
+    sweet: "🥰",
+    thanks: "🤍",
+    cared: "🥰",
+    daily: "🙂",
+    farewell: "🌙",
+    coquettish: "🥺",
+    invite: "📅",
+    refuse: "🙏",
+    makeup: "🫂"
+  };
+
   var MOOD_PHRASES = {
     care: {
       amb: ["我会心疼的。", "我有点想见你了。", "我想陪着你。"],
@@ -79,6 +134,24 @@
       love: ["明天见。", "梦里见。", "我陪着你，睡吧。"],
       friend: ["好梦。", "明天记得跟我说早安。", "睡个好觉。"],
       soothe: ["乖，快睡吧。", "晚安，别多想。", "我哄你睡。"]
+    },
+    coquettish: {
+      amb: ["你这是在跟我撒娇？", "我有点招架不住。", "再多说两句，我就当真了。"],
+      love: ["过来，抱一下。", "我拿你没办法。", "乖，别噘嘴了。"],
+      friend: ["哟，还会撒娇？", "行行行，你赢了。", "这招对我有效。"],
+      soothe: ["乖，不气了。", "好了好了，我哄你。", "别撅嘴了，我错了行不行。"]
+    },
+    invite: {
+      amb: ["我有点想见你了。", "这算不算我约你的理由？", "你定时间，我配合。"],
+      love: ["我想见你。", "今晚留给我吧。", "我去接你。"],
+      friend: ["好久没见了。", "有空出来坐坐。", "我请你喝一杯。"],
+      soothe: ["别气了，出来我请你吃点好的。", "给我个机会当面哄你。", "见一面吧，我保证好好说。"]
+    },
+    refuse: {
+      amb: ["我也有我的难处。", "这次我先拒绝，但别多想。", "我不想给你一个假希望。"],
+      love: ["这次我真的做不到，但我不想骗你。", "我不能答应，但我可以陪你想想别的办法。", "我先说清楚，别让你误会。"],
+      friend: ["这次真不行，别怪我。", "我帮不了这个忙，但可以陪你想办法。", "我得拒绝，但不是我不管你。"],
+      soothe: ["是我不好，这次真的满足不了你。", "我知道你会失望，但我不能骗你。", "这次我先拒绝，你别憋着。"]
     }
   };
 
@@ -966,6 +1039,141 @@
       ]
     },
     {
+      id: "coquettish",
+      label: "撒娇",
+      need: "想被宠一下",
+      mood: "coquettish",
+      keywords: [],
+      replies: [
+        {
+          tag: "接住",
+          variants: [
+            "你这一声，我骨头都软了。{mode}说吧，想让我怎么哄？"
+          ]
+        },
+        {
+          tag: "逗她",
+          variants: [
+            "我本来还想嘴硬一下。{mode}算了，你赢了。"
+          ]
+        },
+        {
+          tag: "行动",
+          variants: [
+            "下次想要什么就直接说，别用这种语气。{mode}我很难不答应。"
+          ]
+        }
+      ]
+    },
+    {
+      id: "apologize",
+      label: "我来道歉",
+      need: "想把关系修复",
+      mood: "conflict",
+      keywords: [],
+      replies: [
+        {
+          tag: "认错",
+          variants: [
+            "这件事是我没做好，我不找理由。{mode}你给我个机会，把话说完。"
+          ]
+        },
+        {
+          tag: "共情",
+          variants: [
+            "我知道你现在不想听解释，我先认错。{mode}但我还是想让你知道，我不是不在乎你。"
+          ]
+        },
+        {
+          tag: "保证",
+          variants: [
+            "你说得对，我忽略了你的感受。{mode}我先改，不让你一个人难受。"
+          ]
+        }
+      ]
+    },
+    {
+      id: "invite",
+      label: "约见面",
+      need: "想靠近一点",
+      mood: "invite",
+      keywords: [],
+      replies: [
+        {
+          tag: "试探",
+          variants: [
+            "这周找个时间见一面吧。{mode}你哪天方便？"
+          ]
+        },
+        {
+          tag: "邀约",
+          variants: [
+            "有一家店我一直想带你去。{mode}你什么时候有空？"
+          ]
+        },
+        {
+          tag: "行动",
+          variants: [
+            "隔着屏幕说再多都不如见一面。{mode}我去找你。"
+          ]
+        }
+      ]
+    },
+    {
+      id: "refuse",
+      label: "拒绝",
+      need: "想守住边界",
+      mood: "refuse",
+      keywords: [],
+      replies: [
+        {
+          tag: "表态",
+          variants: [
+            "这件事我认真想了，还是得跟你说清楚。{mode}不是针对你，是我真的做不到。"
+          ]
+        },
+        {
+          tag: "解释",
+          variants: [
+            "我不想先答应再让你失望。{mode}这次不行，但我可以帮你一起想别的办法。"
+          ]
+        },
+        {
+          tag: "替代",
+          variants: [
+            "你别多想，拒绝这件事不代表拒绝你。{mode}我能做的我一定做。"
+          ]
+        }
+      ]
+    },
+    {
+      id: "makeup",
+      label: "冷战和好",
+      need: "想把话说开",
+      mood: "conflict",
+      keywords: [],
+      replies: [
+        {
+          tag: "示弱",
+          variants: [
+            "我知道我们都在气头上，但我不想让冷战把所有话都堵死。{mode}先给我五分钟，我们把话说开。"
+          ]
+        },
+        {
+          tag: "共情",
+          variants: [
+            "这次是我先来找你，不代表我多有理。{mode}我只是不想失去你。"
+          ]
+        },
+        {
+          tag: "行动",
+          variants: [
+            "你可以还生气，但别用沉默惩罚我们。{mode}你还愿意跟我好好说吗？"
+          ]
+        }
+      ]
+    },
+    {
       id: "fallback",
       label: "日常",
       need: "想被认真回应",
@@ -1069,8 +1277,196 @@
     return cleanReply(text);
   }
 
-  function analyze(raw) {
-    var scenario = detect(raw);
+  function normalizeOptions(optionsRaw) {
+    var options = optionsRaw;
+    if (typeof options === "string") {
+      try {
+        options = JSON.parse(options);
+      } catch (error) {
+        options = {};
+      }
+    }
+    if (!options || typeof options !== "object") {
+      options = {};
+    }
+
+    var profile = options.profile && typeof options.profile === "object" ? options.profile : {};
+    var intent = INTENT_SCENARIOS[options.intent] !== undefined ? options.intent : "auto";
+    var length = LENGTHS.indexOf(options.length) !== -1 ? options.length : "normal";
+    var style = STYLES.indexOf(options.style) !== -1 ? options.style : "natural";
+    var personalityKey = options.personality || profile.personality || "default";
+    var personality = PERSONALITIES[personalityKey] ? personalityKey : "default";
+    var emojiValue = options.emoji !== undefined ? options.emoji : profile.emoji;
+    var emoji = emojiValue === true || emojiValue === "true" || emojiValue === 1;
+    var avoid = [];
+
+    if (Array.isArray(options.avoid)) {
+      avoid = options.avoid.filter(function (item) {
+        return typeof item === "string" && item.length > 0;
+      }).slice(0, 40);
+    }
+
+    return {
+      intent: intent,
+      length: length,
+      style: style,
+      personality: personality,
+      emoji: emoji,
+      avoid: avoid
+    };
+  }
+
+  function scenarioForIntent(intent) {
+    var id = INTENT_SCENARIOS[intent];
+    if (!id) {
+      return null;
+    }
+    for (var i = 0; i < SCENARIOS.length; i++) {
+      if (SCENARIOS[i].id === id) {
+        return SCENARIOS[i];
+      }
+    }
+    return null;
+  }
+
+  function choosePhraseIndex(style, personality, page, tagIndex) {
+    if (style === "restrained") {
+      return (page + tagIndex) % 2;
+    }
+    if (style === "direct") {
+      return 1 + ((page + tagIndex) % 2);
+    }
+    if (personality && personality.phraseBias !== null && personality.phraseBias !== undefined) {
+      return (personality.phraseBias + page + tagIndex) % 3;
+    }
+    return page + tagIndex;
+  }
+
+  function blockedByPersonality(text, personality) {
+    if (!personality || !personality.filter) {
+      return false;
+    }
+    for (var i = 0; i < personality.filter.length; i++) {
+      if (text.indexOf(personality.filter[i]) !== -1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function applyStyle(text, style) {
+    var result = String(text);
+    if (style === "restrained") {
+      result = result
+        .replace(/！/g, "。")
+        .replace(/～/g, "。");
+    } else if (style === "direct") {
+      result = result
+        .replace(/我有点/g, "我")
+        .replace(/有点/g, "")
+        .replace(/其实/g, "")
+        .replace(/可能/g, "")
+        .replace(/也许/g, "")
+        .replace(/大概/g, "");
+    }
+    return cleanReply(result);
+  }
+
+  function splitSentences(text) {
+    var matches = String(text).match(/[^。！？!?]+[。！？!?]?/g);
+    if (!matches) {
+      return [text];
+    }
+    return matches.map(function (part) {
+      return part.trim();
+    }).filter(function (part) {
+      return part.length > 0;
+    });
+  }
+
+  function applyLength(text, length) {
+    var parts = splitSentences(text);
+    if (length === "short") {
+      if (parts.length <= 2) {
+        var two = parts.join("");
+        return { text: two, messages: [two] };
+      }
+      var shortText = parts[0] + parts[parts.length - 1];
+      return { text: shortText, messages: [shortText] };
+    }
+    if (length === "triple") {
+      if (parts.length > 3) {
+        parts = [
+          parts.slice(0, parts.length - 2).join(""),
+          parts[parts.length - 2],
+          parts[parts.length - 1]
+        ];
+      }
+      return { text: parts.join(""), messages: parts };
+    }
+    return { text: text, messages: [text] };
+  }
+
+  function appendEmojiToResult(result, emoji) {
+    if (!emoji) {
+      return result;
+    }
+    if (result.messages.length > 1) {
+      result.messages[result.messages.length - 1] = result.messages[result.messages.length - 1] + " " + emoji;
+      result.text = result.messages.join("");
+    } else {
+      result.text = result.text + " " + emoji;
+      result.messages = [result.text];
+    }
+    return result;
+  }
+
+  function buildCandidate(scenario, mode, group, page, tagIndex, options, personality, effectiveStyle) {
+    var variants = group.variants;
+    var emoji = "";
+    if (options.emoji && options.style !== "restrained" && scenario.id !== "breakup") {
+      emoji = EMOJI_BY_MOOD[scenario.mood] || "";
+    }
+
+    var fallback = null;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      var variant = variants[(page + attempt) % variants.length];
+      var phraseIndex = choosePhraseIndex(effectiveStyle, personality, page + attempt, tagIndex);
+      var rawText = fillTemplate(variant, mode, scenario.mood, phraseIndex);
+      if (blockedByPersonality(rawText, personality)) {
+        continue;
+      }
+
+      var styledText = applyStyle(rawText, effectiveStyle);
+      var result = applyLength(styledText, options.length);
+      result = appendEmojiToResult(result, emoji);
+
+      if (options.avoid.indexOf(result.text) === -1) {
+        return result;
+      }
+      if (!fallback) {
+        fallback = result;
+      }
+    }
+
+    if (fallback) {
+      return fallback;
+    }
+
+    var fallbackRaw = fillTemplate(
+      variants[page % variants.length],
+      mode,
+      scenario.mood,
+      choosePhraseIndex(effectiveStyle, personality, page, tagIndex)
+    );
+    var fallbackStyled = applyStyle(fallbackRaw, effectiveStyle);
+    var fallbackResult = applyLength(fallbackStyled, options.length);
+    return appendEmojiToResult(fallbackResult, emoji);
+  }
+
+  function analyze(raw, optionsRaw) {
+    var options = normalizeOptions(optionsRaw);
+    var scenario = scenarioForIntent(options.intent) || detect(raw);
     return {
       id: scenario.id,
       label: scenario.label,
@@ -1079,14 +1475,16 @@
     };
   }
 
-  function generate(rawMessage, modeId, page) {
+  function generate(rawMessage, modeId, page, optionsRaw) {
     var text = normalizeText(rawMessage);
     var mode = normalizeMode(modeId);
-    var scenario = detect(text);
+    var options = normalizeOptions(optionsRaw);
+    var manualScenario = scenarioForIntent(options.intent);
+    var scenario = manualScenario || detect(text);
     var p = Number(page) || 0;
     p = ((Math.floor(p) % 6) + 6) % 6;
 
-    if (!text) {
+    if (!text && !manualScenario) {
       return JSON.stringify({
         ok: false,
         error: "请先复制对方说的话，再读取或生成。",
@@ -1098,15 +1496,33 @@
       });
     }
 
+    var personality = PERSONALITIES[options.personality] || PERSONALITIES.default;
+    var effectiveStyle = options.style;
+    if (effectiveStyle === "natural") {
+      if (personality.direct) {
+        effectiveStyle = "direct";
+      } else if (personality.soften) {
+        effectiveStyle = "restrained";
+      }
+    }
+
     var replies = [];
     for (var i = 0; i < scenario.replies.length; i++) {
       var group = scenario.replies[i];
-      var variants = group.variants;
-      var template = variants[p % variants.length];
-      var replyText = fillTemplate(template, mode, scenario.mood, p + i);
+      var result = buildCandidate(
+        scenario,
+        mode,
+        group,
+        p,
+        i,
+        options,
+        personality,
+        effectiveStyle
+      );
       replies.push({
         tag: group.tag,
-        text: replyText
+        text: result.text,
+        messages: result.messages
       });
     }
 
@@ -1116,6 +1532,11 @@
       scenario: scenario.id,
       mode: mode,
       page: p,
+      intent: options.intent,
+      length: options.length,
+      style: effectiveStyle,
+      personality: options.personality,
+      emoji: options.emoji,
       replies: replies
     });
   }
@@ -1125,7 +1546,11 @@
     analyze: analyze,
     detect: detect,
     modes: MODES,
-    scenarios: SCENARIOS
+    scenarios: SCENARIOS,
+    intents: INTENT_SCENARIOS,
+    lengths: LENGTHS,
+    styles: STYLES,
+    personalities: PERSONALITIES
   };
 
   root.HighEQEngine = HighEQEngine;
