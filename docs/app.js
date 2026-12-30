@@ -19,6 +19,8 @@
     "试探": "tag-warm",
     "邀约": "tag-warm",
     "解释": "tag-warm",
+    "确认": "tag-empathy",
+    "落定": "tag-warm",
     "行动": "tag-action",
     "保证": "tag-action",
     "替代": "tag-action"
@@ -42,6 +44,7 @@
   var intentChips = Array.prototype.slice.call(document.querySelectorAll(".intent-chip"));
   var lengthChips = Array.prototype.slice.call(document.querySelectorAll(".option-chip[data-length]"));
   var styleChips = Array.prototype.slice.call(document.querySelectorAll(".option-chip[data-style]"));
+  var countChips = Array.prototype.slice.call(document.querySelectorAll(".option-chip[data-count]"));
   var personalitySelect = document.getElementById("personalitySelect");
   var emojiToggle = document.getElementById("emojiToggle");
 
@@ -56,7 +59,8 @@
       length: "normal",
       style: "natural",
       personality: "default",
-      emoji: false
+      emoji: false,
+      count: 6
     },
     recent: []
   };
@@ -100,13 +104,15 @@
         length: "normal",
         style: "natural",
         personality: "default",
-        emoji: false
+        emoji: false,
+        count: 6
       },
       recent: []
     };
     var intents = ["auto", "coquettish", "apologize", "invite", "refuse", "makeup"];
     var lengths = ["short", "normal", "triple"];
     var styles = ["restrained", "natural", "direct"];
+    var counts = [3, 6];
     var personalities = ["default", "sensitive", "slow", "lively", "direct", "independent", "clingy", "tough"];
 
     try {
@@ -128,6 +134,9 @@
         defaults.settings.personality = settings.personality;
       }
       defaults.settings.emoji = settings.emoji === true;
+      if (counts.indexOf(Number(settings.count)) !== -1) {
+        defaults.settings.count = Number(settings.count);
+      }
       if (Array.isArray(parsed.recent)) {
         defaults.recent = parsed.recent.filter(function (item) {
           return typeof item === "string" && item.length > 0;
@@ -166,6 +175,11 @@
       chip.classList.toggle("active", active);
       chip.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    countChips.forEach(function (chip) {
+      var active = Number(chip.getAttribute("data-count")) === state.settings.count;
+      chip.classList.toggle("active", active);
+      chip.setAttribute("aria-pressed", active ? "true" : "false");
+    });
     personalitySelect.value = state.settings.personality;
     emojiToggle.checked = state.settings.emoji;
   }
@@ -185,7 +199,8 @@
       length: state.settings.length,
       style: state.settings.style,
       personality: state.settings.personality,
-      emoji: state.settings.emoji
+      emoji: state.settings.emoji,
+      count: state.settings.count
     };
     if (state.recent.length) {
       options.avoid = state.recent.slice(0, 20);
@@ -519,6 +534,13 @@
   styleChips.forEach(function (chip) {
     chip.addEventListener("click", function () {
       state.settings.style = chip.getAttribute("data-style") || "natural";
+      settingChanged();
+    });
+  });
+
+  countChips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      state.settings.count = Number(chip.getAttribute("data-count")) === 3 ? 3 : 6;
       settingChanged();
     });
   });

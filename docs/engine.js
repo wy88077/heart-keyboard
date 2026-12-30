@@ -65,7 +65,8 @@
     coquettish: "🥺",
     invite: "📅",
     refuse: "🙏",
-    makeup: "🫂"
+    makeup: "🫂",
+    agree: "✨"
   };
 
   var MOOD_PHRASES = {
@@ -152,6 +153,12 @@
       love: ["这次我真的做不到，但我不想骗你。", "我不能答应，但我可以陪你想想别的办法。", "我先说清楚，别让你误会。"],
       friend: ["这次真不行，别怪我。", "我帮不了这个忙，但可以陪你想办法。", "我得拒绝，但不是我不管你。"],
       soothe: ["是我不好，这次真的满足不了你。", "我知道你会失望，但我不能骗你。", "这次我先拒绝，你别憋着。"]
+    },
+    agree: {
+      amb: ["我有点期待了。", "这算不算你给我的机会？", "那就别反悔。"],
+      love: ["那我要当真了。", "我会记着。", "下班等我。"],
+      friend: ["行，那就这么定。", "收到。", "到时候见。"],
+      soothe: ["好，乖。", "那就说好了。", "我等你。"]
     }
   };
 
@@ -1174,6 +1181,34 @@
       ]
     },
     {
+      id: "agree",
+      label: "她答应了",
+      need: "想把约定落实",
+      mood: "agree",
+      exact: ["行", "好", "可以", "好吧", "好的", "行吧", "嗯嗯", "可以呀", "行啊", "好呀", "都行"],
+      keywords: [],
+      replies: [
+        {
+          tag: "确认",
+          variants: [
+            "那就这么说定了。{mode}我记下了。"
+          ]
+        },
+        {
+          tag: "落定",
+          variants: [
+            "好，听你的。{mode}到时候别放我鸽子。"
+          ]
+        },
+        {
+          tag: "行动",
+          variants: [
+            "收到。{mode}我会准时。"
+          ]
+        }
+      ]
+    },
+    {
       id: "fallback",
       label: "日常",
       need: "想被认真回应",
@@ -1298,6 +1333,7 @@
     var personality = PERSONALITIES[personalityKey] ? personalityKey : "default";
     var emojiValue = options.emoji !== undefined ? options.emoji : profile.emoji;
     var emoji = emojiValue === true || emojiValue === "true" || emojiValue === 1;
+    var count = Number(options.count) === 6 ? 6 : 3;
     var avoid = [];
 
     if (Array.isArray(options.avoid)) {
@@ -1312,6 +1348,7 @@
       style: style,
       personality: personality,
       emoji: emoji,
+      count: count,
       avoid: avoid
     };
   }
@@ -1506,16 +1543,29 @@
       }
     }
 
+    var replyCount = options.count;
     var replies = [];
-    for (var i = 0; i < scenario.replies.length; i++) {
-      var group = scenario.replies[i];
+    var localAvoid = options.avoid.slice();
+    for (var i = 0; i < replyCount; i++) {
+      var groupIndex = replyCount === 6 ? Math.floor(i / 2) : i;
+      var round = replyCount === 6 ? i % 2 : 0;
+      var group = scenario.replies[groupIndex];
+      var localOptions = {
+        intent: options.intent,
+        length: options.length,
+        style: options.style,
+        personality: options.personality,
+        emoji: options.emoji,
+        count: replyCount,
+        avoid: localAvoid
+      };
       var result = buildCandidate(
         scenario,
         mode,
         group,
-        p,
-        i,
-        options,
+        (p + round) % 6,
+        groupIndex,
+        localOptions,
         personality,
         effectiveStyle
       );
@@ -1524,6 +1574,7 @@
         text: result.text,
         messages: result.messages
       });
+      localAvoid.push(result.text);
     }
 
     return JSON.stringify({
@@ -1537,6 +1588,7 @@
       style: effectiveStyle,
       personality: options.personality,
       emoji: options.emoji,
+      count: options.count,
       replies: replies
     });
   }

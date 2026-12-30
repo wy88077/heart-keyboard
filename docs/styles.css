@@ -509,6 +509,18 @@ textarea:focus {
   accent-color: var(--brand);
 }
 
+.count-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.count-row .micro-label {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
 .primary-btn {
   display: flex;
   align-items: center;

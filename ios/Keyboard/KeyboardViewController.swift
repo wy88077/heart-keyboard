@@ -1,5 +1,19 @@
 import UIKit
 
+private struct AIProvider {
+    let name: String
+    let url: URL
+    let model: String
+    let authorization: String?
+    let extraHeaders: [String: String]
+}
+
+private struct AIResult {
+    let analysis: String
+    let replies: [ReplyOption]
+    let provider: String
+}
+
 final class KeyboardViewController: UIInputViewController {
     private struct SettingOption {
         let key: String
@@ -8,6 +22,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private let engine = ReplyEngine()
     private let modeKeys = ["amb", "love", "friend", "soothe"]
+    private let modeLabels = ["暧昧", "恋爱", "朋友", "哄人"]
     private let modeDefaultsKey = "heartKeyboardMode"
     private let intentDefaultsKey = "heartKeyboardIntent"
     private let lengthDefaultsKey = "heartKeyboardLength"
@@ -15,6 +30,9 @@ final class KeyboardViewController: UIInputViewController {
     private let personalityDefaultsKey = "heartKeyboardPersonality"
     private let emojiDefaultsKey = "heartKeyboardEmoji"
     private let recentDefaultsKey = "heartKeyboardRecent"
+    private let countDefaultsKey = "heartKeyboardCount"
+    private let aiEnabledDefaultsKey = "heartKeyboardAIEnabled"
+    private let aiKeyDefaultsKey = "heartKeyboardZhipuKey"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
 
     private let intentOptions: [SettingOption] = [
@@ -53,6 +71,7 @@ final class KeyboardViewController: UIInputViewController {
     private let cardView = UIView()
     private let analysisLabel = UILabel()
     private let copyButton = UIButton(type: .system)
+    private let allButton = UIButton(type: .system)
     private let replyLabel = UILabel()
     private let previousButton = UIButton(type: .system)
     private let pageLabel = UILabel()
@@ -65,7 +84,13 @@ final class KeyboardViewController: UIInputViewController {
     private let personalityButton = UIButton(type: .system)
     private let lengthControl = UISegmentedControl(items: ["短句", "标准", "三连发"])
     private let styleControl = UISegmentedControl(items: ["克制", "自然", "直球"])
+    private let countControl = UISegmentedControl(items: ["3条", "6条"])
     private let emojiSwitch = UISwitch()
+    private let aiSwitch = UISwitch()
+    private let aiKeyButton = UIButton(type: .system)
+    private let allCandidatesView = UIView()
+    private let allCandidatesScrollView = UIScrollView()
+    private let allCandidatesStack = UIStackView()
 
     private var sourceText = ""
     private var replies: [ReplyOption] = []
@@ -78,6 +103,11 @@ final class KeyboardViewController: UIInputViewController {
     private var settingsStyle = "natural"
     private var settingsPersonality = "default"
     private var settingsEmoji = false
+    private var settingsCount = 6
+    private var aiEnabled = true
+    private var aiKey = ""
+    private var aiRequestTask: URLSessionDataTask?
+    private var aiRequestID = UUID()
     private var recentReplies: [String] = []
 
     private var insertResetWorkItem: DispatchWorkItem?
@@ -202,11 +232,20 @@ final class KeyboardViewController: UIInputViewController {
         copyButton.accessibilityLabel = "复制当前回复"
         copyButton.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
 
+        allButton.translatesAutoresizingMaskIntoConstraints = false
+        allButton.setTitle("全部", for: .normal)
+        allButton.setTitleColor(brandColor, for: .normal)
+        allButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
+        allButton.backgroundColor = brandColor.withAlphaComponent(0.10)
+        allButton.layer.cornerRadius = 11
+        allButton.accessibilityLabel = "查看全部候选回复"
+        allButton.addTarget(self, action: #selector(allCandidatesTapped), for: .touchUpInside)
+
         replyLabel.translatesAutoresizingMaskIntoConstraints = false
         replyLabel.numberOfLines = 6
         replyLabel.lineBreakMode = .byTruncatingTail
         replyLabel.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        replyLabel.attributedText = styledText("复制她的话，点右上角「读取」。我会给你 3 条不同风格的高情商回复。")
+        replyLabel.attributedText = styledText("复制她的话，点右上角「读取」。我会给你多条不同风格的高情商回复。")
 
         previousButton.translatesAutoresizingMaskIntoConstraints = false
         previousButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
@@ -252,6 +291,7 @@ final class KeyboardViewController: UIInputViewController {
 
         cardView.addSubview(analysisLabel)
         cardView.addSubview(copyButton)
+        cardView.addSubview(allButton)
         cardView.addSubview(replyLabel)
 
         let headerStack = UIStackView(arrangedSubviews: [globeButton, brandLabel])
@@ -324,12 +364,17 @@ final class KeyboardViewController: UIInputViewController {
 
             analysisLabel.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 10),
             analysisLabel.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 12),
-            analysisLabel.trailingAnchor.constraint(lessThanOrEqualTo: copyButton.leadingAnchor, constant: -6),
+            analysisLabel.trailingAnchor.constraint(lessThanOrEqualTo: allButton.leadingAnchor, constant: -6),
 
             copyButton.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -10),
             copyButton.centerYAnchor.constraint(equalTo: analysisLabel.centerYAnchor),
             copyButton.widthAnchor.constraint(equalToConstant: 50),
             copyButton.heightAnchor.constraint(equalToConstant: 26),
+
+            allButton.trailingAnchor.constraint(equalTo: copyButton.leadingAnchor, constant: -6),
+            allButton.centerYAnchor.constraint(equalTo: analysisLabel.centerYAnchor),
+            allButton.widthAnchor.constraint(equalToConstant: 42),
+            allButton.heightAnchor.constraint(equalToConstant: 26),
 
             replyLabel.topAnchor.constraint(equalTo: analysisLabel.bottomAnchor, constant: 6),
             replyLabel.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 12),
@@ -352,6 +397,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
 
         configureSettingsView()
+        configureAllCandidatesView()
 
         copyButton.isHidden = true
         updateActionButtons()
@@ -408,37 +454,48 @@ final class KeyboardViewController: UIInputViewController {
 
         styleSettingsSegmented(lengthControl)
         styleSettingsSegmented(styleControl)
+        styleSettingsSegmented(countControl)
         lengthControl.addTarget(self, action: #selector(lengthChanged), for: .valueChanged)
         styleControl.addTarget(self, action: #selector(styleChanged), for: .valueChanged)
+        countControl.addTarget(self, action: #selector(countChanged), for: .valueChanged)
 
         emojiSwitch.translatesAutoresizingMaskIntoConstraints = false
         emojiSwitch.onTintColor = brandColor
         emojiSwitch.addTarget(self, action: #selector(emojiChanged), for: .valueChanged)
 
+        aiSwitch.translatesAutoresizingMaskIntoConstraints = false
+        aiSwitch.onTintColor = brandColor
+        aiSwitch.addTarget(self, action: #selector(aiSwitchChanged), for: .valueChanged)
+
+        aiKeyButton.translatesAutoresizingMaskIntoConstraints = false
+        aiKeyButton.setTitle("粘贴Key", for: .normal)
+        aiKeyButton.setTitleColor(brandColor, for: .normal)
+        aiKeyButton.titleLabel?.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        aiKeyButton.backgroundColor = brandColor.withAlphaComponent(0.10)
+        aiKeyButton.layer.cornerRadius = 8
+        aiKeyButton.widthAnchor.constraint(equalToConstant: 68).isActive = true
+        aiKeyButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        aiKeyButton.addTarget(self, action: #selector(aiKeyButtonTapped), for: .touchUpInside)
+
         let sceneRow = makeSettingsRow(title: "场景", control: intentButton)
         let lengthRow = makeSettingsRow(title: "长度", control: lengthControl)
         let styleRow = makeSettingsRow(title: "风格", control: styleControl)
+        let countRow = makeSettingsRow(title: "候选", control: countControl)
         let personalityRow = makeSettingsRow(title: "她的性格", control: personalityButton)
         let emojiRow = makeEmojiRow()
+        let aiRow = makeAIRow()
 
         let settingsStack = UIStackView(arrangedSubviews: [
-            sceneRow, lengthRow, styleRow, personalityRow, emojiRow
+            sceneRow, lengthRow, styleRow, countRow, personalityRow, emojiRow, aiRow
         ])
         settingsStack.translatesAutoresizingMaskIntoConstraints = false
         settingsStack.axis = .vertical
         settingsStack.alignment = .fill
-        settingsStack.spacing = 7
-
-        let noteLabel = UILabel()
-        noteLabel.translatesAutoresizingMaskIntoConstraints = false
-        noteLabel.text = "最近用过的句子会自动避开"
-        noteLabel.font = .systemFont(ofSize: 10.5, weight: .regular)
-        noteLabel.textColor = .secondaryLabel
+        settingsStack.spacing = 5
 
         settingsView.addSubview(titleLabel)
         settingsView.addSubview(doneButton)
         settingsView.addSubview(settingsStack)
-        settingsView.addSubview(noteLabel)
 
         NSLayoutConstraint.activate([
             settingsView.topAnchor.constraint(equalTo: contentView.topAnchor),
@@ -456,15 +513,135 @@ final class KeyboardViewController: UIInputViewController {
 
             settingsStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
             settingsStack.leadingAnchor.constraint(equalTo: settingsView.leadingAnchor, constant: 14),
-            settingsStack.trailingAnchor.constraint(equalTo: settingsView.trailingAnchor, constant: -14),
-
-            noteLabel.topAnchor.constraint(equalTo: settingsStack.bottomAnchor, constant: 6),
-            noteLabel.leadingAnchor.constraint(equalTo: settingsView.leadingAnchor, constant: 14),
-            noteLabel.trailingAnchor.constraint(equalTo: settingsView.trailingAnchor, constant: -14),
-            noteLabel.bottomAnchor.constraint(lessThanOrEqualTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -8)
+            settingsStack.trailingAnchor.constraint(equalTo: settingsView.trailingAnchor, constant: -14)
         ])
 
         refreshSettingsControls()
+    }
+
+    private func configureAllCandidatesView() {
+        allCandidatesView.translatesAutoresizingMaskIntoConstraints = false
+        allCandidatesView.backgroundColor = .systemBackground
+        allCandidatesView.isHidden = true
+        contentView.addSubview(allCandidatesView)
+
+        let titleLabel = UILabel()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.text = "全部候选"
+        titleLabel.font = .systemFont(ofSize: 16, weight: .bold)
+        titleLabel.textColor = .label
+
+        let closeButton = UIButton(type: .system)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.setTitle("关闭", for: .normal)
+        closeButton.setTitleColor(.white, for: .normal)
+        closeButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        closeButton.backgroundColor = brandColor
+        closeButton.layer.cornerRadius = 9
+        closeButton.addTarget(self, action: #selector(allCandidatesCloseTapped), for: .touchUpInside)
+
+        allCandidatesScrollView.translatesAutoresizingMaskIntoConstraints = false
+        allCandidatesScrollView.alwaysBounceVertical = true
+        allCandidatesScrollView.showsVerticalScrollIndicator = true
+
+        allCandidatesStack.translatesAutoresizingMaskIntoConstraints = false
+        allCandidatesStack.axis = .vertical
+        allCandidatesStack.alignment = .fill
+        allCandidatesStack.spacing = 7
+
+        allCandidatesView.addSubview(titleLabel)
+        allCandidatesView.addSubview(closeButton)
+        allCandidatesView.addSubview(allCandidatesScrollView)
+        allCandidatesScrollView.addSubview(allCandidatesStack)
+
+        NSLayoutConstraint.activate([
+            allCandidatesView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            allCandidatesView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            allCandidatesView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            allCandidatesView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+
+            titleLabel.topAnchor.constraint(equalTo: allCandidatesView.topAnchor, constant: 12),
+            titleLabel.leadingAnchor.constraint(equalTo: allCandidatesView.leadingAnchor, constant: 14),
+
+            closeButton.trailingAnchor.constraint(equalTo: allCandidatesView.trailingAnchor, constant: -12),
+            closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 52),
+            closeButton.heightAnchor.constraint(equalToConstant: 30),
+
+            allCandidatesScrollView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            allCandidatesScrollView.leadingAnchor.constraint(equalTo: allCandidatesView.leadingAnchor, constant: 14),
+            allCandidatesScrollView.trailingAnchor.constraint(equalTo: allCandidatesView.trailingAnchor, constant: -14),
+            allCandidatesScrollView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -6),
+
+            allCandidatesStack.topAnchor.constraint(equalTo: allCandidatesScrollView.contentLayoutGuide.topAnchor),
+            allCandidatesStack.leadingAnchor.constraint(equalTo: allCandidatesScrollView.contentLayoutGuide.leadingAnchor),
+            allCandidatesStack.trailingAnchor.constraint(equalTo: allCandidatesScrollView.contentLayoutGuide.trailingAnchor),
+            allCandidatesStack.bottomAnchor.constraint(equalTo: allCandidatesScrollView.contentLayoutGuide.bottomAnchor),
+            allCandidatesStack.widthAnchor.constraint(equalTo: allCandidatesScrollView.frameLayoutGuide.widthAnchor)
+        ])
+    }
+
+    private func showAllCandidates() {
+        for view in allCandidatesStack.arrangedSubviews {
+            allCandidatesStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+
+        for (index, reply) in replies.enumerated() {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = 8
+            row.isLayoutMarginsRelativeArrangement = true
+            row.layoutMargins = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 8)
+            row.backgroundColor = .secondarySystemBackground
+            row.layer.cornerRadius = 12
+            row.layer.cornerCurve = .continuous
+
+            let label = UILabel()
+            label.numberOfLines = 0
+            label.font = .systemFont(ofSize: 13, weight: .regular)
+            label.textColor = .label
+            label.text = "【\(reply.tag)】\(reply.text)"
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let selectButton = UIButton(type: .system)
+            selectButton.translatesAutoresizingMaskIntoConstraints = false
+            selectButton.setTitle("选", for: .normal)
+            selectButton.setTitleColor(brandColor, for: .normal)
+            selectButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
+            selectButton.backgroundColor = brandColor.withAlphaComponent(0.10)
+            selectButton.layer.cornerRadius = 9
+            selectButton.widthAnchor.constraint(equalToConstant: 38).isActive = true
+            selectButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
+            selectButton.addAction(UIAction { [weak self] _ in
+                self?.selectReplyFromAll(index)
+            }, for: .touchUpInside)
+
+            row.addArrangedSubview(label)
+            row.addArrangedSubview(selectButton)
+            allCandidatesStack.addArrangedSubview(row)
+        }
+
+        allCandidatesView.isHidden = false
+        allCandidatesScrollView.setContentOffset(.zero, animated: false)
+    }
+
+    private func selectReplyFromAll(_ index: Int) {
+        guard replies.indices.contains(index) else {
+            return
+        }
+        replyIndex = index
+        tripleIndex = 0
+        insertResetWorkItem?.cancel()
+        copyResetWorkItem?.cancel()
+        allCandidatesView.isHidden = true
+        feedback.impactOccurred()
+        renderCurrentReply()
+    }
+
+    @objc private func allCandidatesCloseTapped() {
+        allCandidatesView.isHidden = true
     }
 
     private func makeSettingsRow(title: String, control: UIView) -> UIStackView {
@@ -496,6 +673,24 @@ final class KeyboardViewController: UIInputViewController {
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
+        return row
+    }
+
+    private func makeAIRow() -> UIStackView {
+        let label = UILabel()
+        label.text = "AI 回复"
+        label.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        label.textColor = .label
+        label.widthAnchor.constraint(equalToConstant: 64).isActive = true
+
+        let spacer = UIView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let row = UIStackView(arrangedSubviews: [label, spacer, aiSwitch, aiKeyButton])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 6
         return row
     }
 
@@ -541,7 +736,10 @@ final class KeyboardViewController: UIInputViewController {
         let savedPersonality = defaults.string(forKey: personalityDefaultsKey) ?? "default"
         settingsPersonality = personalityOptions.contains(where: { $0.key == savedPersonality }) ? savedPersonality : "default"
 
+        settingsCount = defaults.integer(forKey: countDefaultsKey) == 3 ? 3 : 6
         settingsEmoji = defaults.bool(forKey: emojiDefaultsKey)
+        aiEnabled = defaults.object(forKey: aiEnabledDefaultsKey) as? Bool ?? true
+        aiKey = defaults.string(forKey: aiKeyDefaultsKey) ?? ""
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -552,7 +750,10 @@ final class KeyboardViewController: UIInputViewController {
         if let index = styleKeys.firstIndex(of: settingsStyle) {
             styleControl.selectedSegmentIndex = index
         }
+        countControl.selectedSegmentIndex = settingsCount == 3 ? 0 : 1
         emojiSwitch.isOn = settingsEmoji
+        aiSwitch.isOn = aiEnabled
+        aiKeyButton.setTitle(aiKey.isEmpty ? "粘贴Key" : "已设Key", for: .normal)
         rebuildIntentMenu()
         rebuildPersonalityMenu()
     }
@@ -611,6 +812,7 @@ final class KeyboardViewController: UIInputViewController {
         insertButton.isEnabled = hasReplies
         insertButton.alpha = hasReplies ? 1.0 : 0.45
         copyButton.isHidden = !hasReplies || isTriple
+        allButton.isHidden = !hasReplies || settingsCount != 6
 
         if hasReplies {
             if isTriple {
@@ -642,11 +844,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func showMessage(_ message: String, title: String) {
+        cancelAIRequest()
         insertResetWorkItem?.cancel()
         copyResetWorkItem?.cancel()
         replies = []
         replyIndex = 0
         tripleIndex = 0
+        allCandidatesView.isHidden = true
         analysisLabel.text = title
         replyLabel.attributedText = styledText(message)
         pageLabel.text = "0/0"
@@ -664,7 +868,8 @@ final class KeyboardViewController: UIInputViewController {
             "length": settingsLength,
             "style": settingsStyle,
             "personality": settingsPersonality,
-            "emoji": settingsEmoji
+            "emoji": settingsEmoji,
+            "count": settingsCount
         ]
         if !recentReplies.isEmpty {
             options["avoid"] = recentReplies
@@ -693,10 +898,19 @@ final class KeyboardViewController: UIInputViewController {
         copyResetWorkItem?.cancel()
     }
 
-    private func generateReplies() {
+    private func generateReplies(extraAvoid: [String] = []) {
         guard !sourceText.isEmpty else {
             return
         }
+        cancelAIRequest()
+        if aiEnabled {
+            generateWithAI(extraAvoid: extraAvoid)
+            return
+        }
+        generateLocalReplies()
+    }
+
+    private func generateLocalReplies(note: String? = nil) {
         guard engine.isAvailable else {
             showMessage("本地回复库没有加载成功，请重新安装一次。", title: "生成失败")
             return
@@ -716,7 +930,334 @@ final class KeyboardViewController: UIInputViewController {
         tripleIndex = 0
         insertResetWorkItem?.cancel()
         copyResetWorkItem?.cancel()
-        analysisLabel.text = payload.analysis
+        if let note = note {
+            analysisLabel.text = note + " · " + payload.analysis
+        } else {
+            analysisLabel.text = payload.analysis
+        }
+        renderCurrentReply()
+    }
+
+    private func cancelAIRequest() {
+        aiRequestID = UUID()
+        aiRequestTask?.cancel()
+        aiRequestTask = nil
+    }
+
+    private func generateWithAI(extraAvoid: [String]) {
+        guard !sourceText.isEmpty else {
+            return
+        }
+        cancelAIRequest()
+        let requestID = UUID()
+        aiRequestID = requestID
+
+        replies = []
+        replyIndex = 0
+        tripleIndex = 0
+        allCandidatesView.isHidden = true
+        insertResetWorkItem?.cancel()
+        copyResetWorkItem?.cancel()
+        analysisLabel.text = "AI · 正在读她的话…"
+        replyLabel.attributedText = styledText("AI 正在看她发的这句话，稍等几秒…")
+        pageLabel.text = "0/0"
+        updateActionButtons()
+
+        var providers: [AIProvider] = []
+        if !aiKey.isEmpty, let url = URL(string: "https://open.bigmodel.cn/api/paas/v4/chat/completions") {
+            providers.append(AIProvider(
+                name: "智谱 GLM-4.7-Flash",
+                url: url,
+                model: "glm-4.7-flash",
+                authorization: "Bearer \(aiKey)",
+                extraHeaders: [:]
+            ))
+        }
+        if let url = URL(string: "https://text.pollinations.ai/openai") {
+            providers.append(AIProvider(
+                name: "Pollinations",
+                url: url,
+                model: "openai-fast",
+                authorization: nil,
+                extraHeaders: [
+                    "Referer": "https://heart-keyboard.local/",
+                    "User-Agent": "HeartKeyboard/1.0"
+                ]
+            ))
+        }
+
+        guard !providers.isEmpty else {
+            generateLocalReplies(note: "AI 暂时不可用，先用本地")
+            return
+        }
+
+        sendAIRequest(
+            providers: providers,
+            index: 0,
+            messages: buildAIMessages(extraAvoid: extraAvoid),
+            requestID: requestID
+        )
+    }
+
+    private func sendAIRequest(
+        providers: [AIProvider],
+        index: Int,
+        messages: [[String: String]],
+        requestID: UUID
+    ) {
+        guard index < providers.count else {
+            generateLocalReplies(note: "AI 暂时连不上，先用本地")
+            return
+        }
+
+        let provider = providers[index]
+        var body: [String: Any] = [
+            "model": provider.model,
+            "messages": messages,
+            "temperature": 0.85,
+            "max_tokens": 1800,
+            "stream": false
+        ]
+        var request = URLRequest(url: provider.url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 35
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let authorization = provider.authorization {
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        }
+        for (key, value) in provider.extraHeaders {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            DispatchQueue.main.async {
+                guard let self = self, self.aiRequestID == requestID else {
+                    return
+                }
+                if error != nil {
+                    self.sendAIRequest(
+                        providers: providers,
+                        index: index + 1,
+                        messages: messages,
+                        requestID: requestID
+                    )
+                    return
+                }
+                guard
+                    let data = data,
+                    let http = response as? HTTPURLResponse,
+                    (200..<300).contains(http.statusCode)
+                else {
+                    self.sendAIRequest(
+                        providers: providers,
+                        index: index + 1,
+                        messages: messages,
+                        requestID: requestID
+                    )
+                    return
+                }
+                do {
+                    let result = try self.parseAIResponse(data, provider: provider.name)
+                    self.applyAIResult(result)
+                } catch {
+                    self.sendAIRequest(
+                        providers: providers,
+                        index: index + 1,
+                        messages: messages,
+                        requestID: requestID
+                    )
+                }
+            }
+        }
+        aiRequestTask = task
+        task.resume()
+    }
+
+    private func buildAIMessages(extraAvoid: [String]) -> [[String: String]] {
+        let modeIndex = min(max(modeControl.selectedSegmentIndex, 0), modeLabels.count - 1)
+        let modeLabel = modeLabels[modeIndex]
+        let modeNote: String
+        switch currentModeKey() {
+        case "love":
+            modeNote = "恋爱中：可以亲密、直接、有安全感。"
+        case "friend":
+            modeNote = "朋友：自然、有支持感，不要暧昧越界。"
+        case "soothe":
+            modeNote = "哄人/冲突：先接住情绪，认错或安慰，不说教。"
+        default:
+            modeNote = "暧昧期：留有余地，可以轻微试探，不要过度亲密。"
+        }
+
+        let styleLabel = styleLabels[min(max(styleKeys.firstIndex(of: settingsStyle) ?? 1, 0), styleLabels.count - 1)]
+        let styleNote: String
+        switch settingsStyle {
+        case "restrained":
+            styleNote = "克制：句子短，少感叹号，不油腻。"
+        case "direct":
+            styleNote = "直球：表达明确，少绕弯，不油腻。"
+        default:
+            styleNote = "自然：像平时聊天，不端着。"
+        }
+
+        let personalityLabel = optionLabel(settingsPersonality, options: personalityOptions)
+        let personalityNote: String
+        switch settingsPersonality {
+        case "sensitive":
+            personalityNote = "敏感细腻：语气柔软，少催促，不用命令句。"
+        case "slow":
+            personalityNote = "理性慢热：尊重节奏，不逼她立刻回应。"
+        case "lively":
+            personalityNote = "活泼直率：可以俏皮一点，但也别贫嘴。"
+        case "direct":
+            personalityNote = "直来直往：直接说清楚，少兜圈子。"
+        case "independent":
+            personalityNote = "独立有主见：不要用“乖”“听话”这类哄小孩的说法，不要替她做决定。"
+        case "clingy":
+            personalityNote = "爱撒娇：可以更黏、更宠一点，但要有分寸。"
+        case "tough":
+            personalityNote = "嘴硬心软：顺着她的反话，耐心哄，不拆穿。"
+        default:
+            personalityNote = "先按自然高情商来。"
+        }
+
+        let lengthIndex = min(max(lengthKeys.firstIndex(of: settingsLength) ?? 1, 0), lengthLabels.count - 1)
+        let lengthLabel = lengthLabels[lengthIndex]
+        let intentLabel = settingsIntent == "auto"
+            ? "自动判断她的意图"
+            : optionLabel(settingsIntent, options: intentOptions)
+
+        var seen = Set<String>()
+        let avoid = (extraAvoid + recentReplies).filter { text in
+            !text.isEmpty && seen.insert(text).inserted
+        }.prefix(20)
+        let avoidText = avoid.isEmpty ? "无" : avoid.joined(separator: "\n")
+
+        let system = """
+        你是中文聊天高情商助手，帮用户回复女生刚发来的话。
+        你必须真正理解她这句话的具体意思，先回应她说的内容，再给情绪价值；不能输出万能模板，不能只回“我在/我懂/慢慢说”。
+        不要油腻、不说教、不卑微、不编造用户没说过的事实；可以适度推进关系，但不能冒犯。
+        如果她问“结婚了吗”“多大了”“有对象吗”这类个人信息或试探感情的问题，必须按字面真实回答，再自然接话，不能装傻或答非所问。
+        如果她只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
+        输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
+        {"analysis":"一句很短的分析","replies":[{"tag":"接住","text":"完整回复","messages":["要发送的文本"]}]}
+        规则：
+        - 必须返回 \(settingsCount) 条候选，每条角度不同。
+        - 每条 tag 用 2-4 个字，不要六条都用同一个 tag。
+        - 如果 length 是“三连发”，每条候选的 messages 返回 2-3 条短消息，text 为这些消息的拼接；其他长度 messages 只有一条。
+        - 不要重复 avoid 中的句子。
+        """
+
+        let user = """
+        关系阶段：\(modeLabel)。\(modeNote)
+        场景：\(intentLabel)
+        长度：\(lengthLabel)
+        风格：\(styleLabel)。\(styleNote)
+        她的性格：\(personalityLabel)。\(personalityNote)
+        候选数量：\(settingsCount)
+        她说：\(sourceText)
+        最近已经用过、不要重复的回复：
+        \(avoidText)
+        """
+
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": user]
+        ]
+    }
+
+    private func parseAIResponse(_ data: Data, provider: String) throws -> AIResult {
+        let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard
+            let choices = envelope?["choices"] as? [[String: Any]],
+            let message = choices.first?["message"] as? [String: Any],
+            let rawContent = message["content"] as? String
+        else {
+            throw NSError(domain: "HeartKeyboard", code: 1, userInfo: [NSLocalizedDescriptionKey: "AI response is empty"])
+        }
+
+        var content = rawContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let start = content.firstIndex(of: "{"), let end = content.lastIndex(of: "}"), start < end {
+            content = String(content[start...end])
+        }
+        guard
+            let contentData = content.data(using: .utf8),
+            let root = try JSONSerialization.jsonObject(with: contentData) as? [String: Any],
+            let rawReplies = root["replies"] as? [[String: Any]]
+        else {
+            throw NSError(domain: "HeartKeyboard", code: 2, userInfo: [NSLocalizedDescriptionKey: "AI JSON is invalid"])
+        }
+
+        let analysis = (root["analysis"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var replies: [ReplyOption] = []
+
+        for item in rawReplies {
+            guard replies.count < settingsCount else {
+                break
+            }
+            let tag = (item["tag"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = (item["text"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawMessages = (item["messages"] as? [String])?
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty } ?? []
+
+            var messages: [String] = []
+            var finalText = ""
+
+            if settingsLength == "triple" {
+                if !rawMessages.isEmpty {
+                    messages = Array(rawMessages.prefix(3))
+                    finalText = messages.joined()
+                } else if let text = text, !text.isEmpty {
+                    messages = [text]
+                    finalText = text
+                } else {
+                    continue
+                }
+            } else {
+                if let text = text, !text.isEmpty {
+                    finalText = text
+                    messages = [text]
+                } else if !rawMessages.isEmpty {
+                    finalText = rawMessages.joined(separator: " ")
+                    messages = [finalText]
+                } else {
+                    continue
+                }
+            }
+
+            guard !finalText.isEmpty else {
+                continue
+            }
+            replies.append(ReplyOption(
+                tag: (tag?.isEmpty ?? true) ? "候选" : (tag ?? "候选"),
+                text: finalText,
+                messages: messages
+            ))
+        }
+
+        guard !replies.isEmpty else {
+            throw NSError(domain: "HeartKeyboard", code: 3, userInfo: [NSLocalizedDescriptionKey: "AI returned no replies"])
+        }
+
+        return AIResult(
+            analysis: (analysis?.isEmpty ?? true) ? "AI 建议" : (analysis ?? "AI 建议"),
+            replies: replies,
+            provider: provider
+        )
+    }
+
+    private func applyAIResult(_ result: AIResult) {
+        replies = result.replies
+        replyIndex = 0
+        tripleIndex = 0
+        insertResetWorkItem?.cancel()
+        copyResetWorkItem?.cancel()
+        let prefix = result.provider == "Pollinations" ? "AI备用 · " : "AI · "
+        analysisLabel.text = prefix + result.analysis
         renderCurrentReply()
     }
 
@@ -813,6 +1354,39 @@ final class KeyboardViewController: UIInputViewController {
         UserDefaults.standard.set(settingsEmoji, forKey: emojiDefaultsKey)
     }
 
+    @objc private func countChanged() {
+        settingsCount = countControl.selectedSegmentIndex == 0 ? 3 : 6
+        UserDefaults.standard.set(settingsCount, forKey: countDefaultsKey)
+    }
+
+    @objc private func aiSwitchChanged() {
+        aiEnabled = aiSwitch.isOn
+        UserDefaults.standard.set(aiEnabled, forKey: aiEnabledDefaultsKey)
+    }
+
+    @objc private func aiKeyButtonTapped() {
+        let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard key.count >= 20, key.contains("."), !key.contains(where: { $0.isWhitespace }) else {
+            aiKeyButton.setTitle("复制Key", for: .normal)
+            feedback.notificationOccurred(.error)
+            return
+        }
+        aiKey = key
+        UserDefaults.standard.set(key, forKey: aiKeyDefaultsKey)
+        aiEnabled = true
+        aiSwitch.isOn = true
+        UserDefaults.standard.set(true, forKey: aiEnabledDefaultsKey)
+        aiKeyButton.setTitle("已设Key", for: .normal)
+        feedback.notificationOccurred(.success)
+    }
+
+    @objc private func allCandidatesTapped() {
+        guard !replies.isEmpty else {
+            return
+        }
+        showAllCandidates()
+    }
+
     @objc private func modeChanged() {
         UserDefaults.standard.set(currentModeKey(), forKey: modeDefaultsKey)
         guard !sourceText.isEmpty else {
@@ -856,7 +1430,7 @@ final class KeyboardViewController: UIInputViewController {
         tripleIndex = 0
         insertResetWorkItem?.cancel()
         feedback.impactOccurred()
-        generateReplies()
+        generateReplies(extraAvoid: replies.map { $0.text })
     }
 
     @objc private func copyTapped() {

@@ -56,7 +56,10 @@ const fixtures = [
   ["早安", "greeting"],
   ["你辛苦了", "cared"],
   ["我想跟你表白", "confession"],
-  ["我今天好无聊", "bored"]
+  ["我今天好无聊", "bored"],
+  ["行", "agree"],
+  ["好", "agree"],
+  ["好的", "agree"]
 ];
 
 const failedFixtures = fixtures.filter(([text, expected]) => engine.analyze(text).id !== expected);
@@ -106,6 +109,19 @@ const avoidedText = avoidedPayload.replies[0].text;
 const avoidPayload = JSON.parse(engine.generate("今天加班好累啊", "amb", 0, { avoid: [avoidedText] }));
 if (avoidPayload.replies[0].text === avoidedText) {
   featureIssues.push("avoid: 最近用过的回复没有被避开");
+}
+
+for (const length of ["short", "normal", "triple"]) {
+  for (const style of ["restrained", "natural", "direct"]) {
+    const six = JSON.parse(engine.generate("今天加班好累啊", "amb", 0, {
+      count: 6,
+      length,
+      style
+    }));
+    if (!six.ok || six.replies.length !== 6) {
+      featureIssues.push(`候选6条/${length}/${style}: 数量不对`);
+    }
+  }
 }
 
 console.log(`场景数量: ${engine.scenarios.length}`);
