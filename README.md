@@ -1,0 +1,267 @@
+# 心语键盘 · 高情商回复输入法
+
+> 复制她的话，选一句有温度的回复，再发给她。
+
+这是给你自己用的 iPhone 输入法项目。它不上架，不调用任何 AI / 云端接口，聊天内容不会上传。iOS 键盘本身不联网；网页版首次需要联网打开，之后可离线使用。
+
+先说清楚苹果的限制，免得你走弯路：
+
+- **苹果不允许直接下载一个没签名的输入法。** 真正的系统键盘必须先打包成 App，再用 Apple ID 签名安装。
+- 免费 Apple ID 可以签名，但 **7 天后过期**，需要重新签名；苹果也限制免费账号同时最多 3 个自签 App。
+- 因此这里给你两条路：
+  1. **方案 A：网页版**（推荐先用）——免费、不用装签名、当天就能用；把它添加到主屏幕，复制她的话、粘贴、生成、复制回复。它**不是系统键盘**，但最好上手。
+  2. **方案 B：真正的 iPhone 键盘**——我已经把 iOS 键盘工程写好；你需要按步骤用 GitHub 免费编译，再用 Sideloadly 免费签名安装。装好后可以在微信输入框里直接用「心语键盘」。
+
+如果你只想要一个能马上用的东西，先用方案 A。确认这套回复真的适合你，再折腾方案 B。
+
+---
+
+## 方案 A：网页版（最快、真正免费、无需电脑长期开机）
+
+网页版源码在 `docs/`，已经是可安装到 iPhone 主屏幕的 PWA。首次需要联网打开，之后离线也能用。
+
+### 1. 免费放到网上（二选一）
+
+**方式一：GitHub Pages（和方案 B 共用同一个仓库）**
+
+1. 在 GitHub 新建一个仓库，例如 `heart-keyboard`，选择 **Public**。
+2. 把本项目里的所有文件上传上去。
+3. 仓库 **Settings → Pages**：
+   - Build and deployment → Source 选 **Deploy from a branch**
+   - Branch 选 **main**，目录选 **/docs**，点 Save
+4. 等 1–2 分钟，打开：
+   `https://你的GitHub用户名.github.io/仓库名/`
+5. 用 iPhone Safari 打开这个网址。
+
+**方式二：Netlify Drop（不需要 GitHub Pages）**
+
+1. 打开 <https://app.netlify.com/drop>。
+2. 把项目里的 `docs` 文件夹拖进去。
+3. 按提示登录，拿到一个 `https://xxx.netlify.app` 网址。
+4. 用 iPhone Safari 打开。
+
+> 如果 GitHub Pages 在国内打不开，试试 Netlify Drop 或 Cloudflare Pages。首次打开需要网络。
+
+### 2. 添加到 iPhone 主屏幕
+
+1. Safari 打开上面的网址。
+2. 点底部中间的 **分享** 按钮。
+3. 点 **添加到主屏幕** → 添加。
+4. 以后从主屏幕的「心语」图标打开。
+
+### 3. 用法
+
+1. 在微信/QQ 里长按她的话 → **复制**。
+2. 打开「心语」，点输入框右上角 **粘贴**（首次会弹出「允许粘贴」，点允许）。
+3. 选 **暧昧 / 恋爱 / 朋友 / 哄人**，点 **生成高情商回复**。
+4. 三条回复里挑一句，点右上角 **复制**。
+5. 回聊天框长按 → 粘贴 → 发送。
+6. 不满意就点 **换一批**。
+
+网页版和系统键盘使用同一套回复引擎，回复内容是一样的。
+
+---
+
+## 方案 B：真正的 iPhone 键盘（免费 Apple ID + 7 天续签）
+
+### 它是怎么工作的
+
+- 你在微信复制她的话；
+- 长按地球图标切换到「心语键盘」；
+- 点键盘右上角 **读取**，它会读取剪贴板里的文字；
+- 选语气，点 **填入输入框**，回复就会出现在聊天框里；
+- 你确认后自己点发送。
+
+它不自动发送，也不会把聊天内容发给任何服务器。
+
+### 第 1 步：把项目放到 GitHub
+
+1. 打开 <https://github.com> 登录。
+2. 右上角 **+ → New repository**。
+3. 名字随便，例如 `heart-keyboard`，选 **Public**，Create repository。
+4. 把本项目里的 `docs`、`ios`、`scripts`、`README.md` 上传到仓库（用 GitHub Desktop 或 Git 时，`.github` 也会一起上传）。
+   - 注意：`.github` 是隐藏文件夹，GitHub 网页拖拽上传有时会跳过它。
+   - 上传后确认仓库里有 `.github/workflows/build-ipa.yml`。没有的话，在 GitHub 点 **Add file → Create new file**，文件名填 `.github/workflows/build-ipa.yml`，把本地这个文件的内容粘进去，Commit。
+   - 用 Git 命令上传更稳：
+     ```bash
+     git init
+     git add .
+     git commit -m "first"
+     git branch -M main
+     git remote add origin https://github.com/你的用户名/heart-keyboard.git
+     git push -u origin main
+     ```
+     如果你的本地仓库已存在，略过 `git init` 那几行。
+     不熟悉 Git 的话，用 **GitHub Desktop** 添加这个文件夹并 Publish repository 也可以，它会带上隐藏的 `.github` 文件夹。
+
+### 第 2 步：让 GitHub 免费编译 IPA
+
+1. 打开仓库的 **Actions** 标签页。
+2. 左边选 **Build unsigned iPhone IPA**。
+3. 点 **Run workflow → Run workflow**。
+4. 等几分钟，出现绿色勾。
+5. 点进这次运行，页面底部 **Artifacts** 下载 `HeartKeyboard-unsigned-ipa`。
+6. 解压下载的 zip，里面是 `HeartKeyboard-unsigned.ipa`。
+7. 这个 IPA 是**未签名**的，下一步用 Sideloadly 签名安装。
+
+### 第 3 步：Windows 上用 Sideloadly 免费签名安装
+
+需要准备：
+
+- Windows 电脑；
+- 一根能传数据的 iPhone 数据线；
+- iPhone 上已经登录一个免费 Apple ID；
+- 安装 [Sideloadly](https://sideloadly.io)；Windows 还需要苹果官网的 **iTunes 和 iCloud 网站下载版**（不要用 Microsoft Store 版；Sideloadly 官网有下载入口）。
+
+步骤：
+
+1. 电脑安装 Sideloadly；iPhone 连接电脑，在手机上点 **信任**，输入锁屏密码。
+2. 打开 Sideloadly，把 `HeartKeyboard-unsigned.ipa` 拖进去。
+3. **Apple account** 填你的免费 Apple ID；如果弹出双重认证，按提示输入验证码。
+4. 点 **Start**，等待签名、安装完成。
+   - 如果 Sideloadly 界面里有 **Remove Extensions / 移除扩展** 之类的选项，**不要勾选**；键盘本体就在扩展里。
+   - 新版 Sideloadly 自带后台自动续签，可在软件设置里开启；免费账号的 7 天有效期仍然是苹果的限制，电脑关机时不能保证续签。
+5. 第一次安装可能会提示需要打开 **开发者模式**：
+   - iPhone **设置 → 隐私与安全性 → 开发者模式**，打开，重启，确认。
+   - 如果找不到这个开关，先让 Sideloadly 再安装一次，再回来设置里找。
+6. 信任开发者：
+   - iPhone **设置 → 通用 → VPN与设备管理 → 你的 Apple ID → 信任**。
+7. 如果安装后图标是灰的或点不开，通常是没有信任开发者，或证书过期。
+
+> 免费 Apple ID 同时最多保留 **3 个自签 App**，每 7 天最多申请 10 个 App ID。这个键盘由「主 App + 键盘扩展」两部分组成，会占用 2 个 App ID。如果 Sideloadly 报 `No available App IDs`，换一个免费 Apple ID，或者等 7 天后再试。
+
+### 第 4 步：在 iPhone 上开启键盘
+
+1. **设置 → 通用 → 键盘 → 键盘 → 添加新键盘**。
+2. 找到 **心语键盘**，添加。
+3. 在键盘列表点进 **心语键盘**，打开 **允许完全访问**。
+   - 苹果会弹出警告，这是所有第三方键盘都需要确认的步骤。
+   - 这个项目里没有任何联网代码；允许完全访问只是为了能读取你刚复制的文字。
+4. 如果 iOS 弹出「从其他 App 粘贴」权限：
+   - **设置 → 心语键盘 → 从其他 App 粘贴 → 允许**；
+   - 或 iOS 17 及更新版本的路径：**设置 → App → 心语键盘 → 从其他 App 粘贴 → 允许**。
+
+### 第 5 步：实际使用
+
+1. 在微信里长按她的话 → 复制。
+2. 在聊天输入框里长按左下角的 **地球图标**，选择 **心语键盘**。
+3. 点键盘右上角 **读取**。
+4. 选语气（暧昧 / 恋爱 / 朋友 / 哄人）。
+5. 点键盘底部的 **← →** 切换 3 条回复。
+6. 满意的话点 **填入输入框**，文字会进入聊天框。
+7. 你可以再改几个字，确认后自己发送。
+8. 换一批：点底部 **换一批**。
+9. 键盘右上角的向下箭头可以收起键盘；地球图标可以切回系统键盘。
+
+> 第一次读取如果弹出粘贴确认，请点允许。密码、支付、银行卡等输入框会被 iOS 强制切回系统键盘，这是苹果对所有第三方键盘的限制；这些输入框里不能用心语键盘。自定义键盘也不能使用系统听写麦克风。
+
+### 第 6 步：7 天后续签
+
+免费 Apple ID 签名的 App **7 天后会失效**。
+
+- 到期后重新打开 Sideloadly，用**同一个 Apple ID**，再拖入同一个 IPA，点 Start。
+- 如果 Sideloadly 的自动刷新守护进程在运行，它会在过期前自动重签；没有开启自动刷新时再手动重装。
+- 不需要先卸载；覆盖安装即可，设置通常还在。
+- 如果键盘列表里的「心语键盘」消失了，重新安装后再去键盘设置里确认一次。
+- 想少连电脑，可以了解 [SideStore](https://sidestore.io) 或 [AltStore](https://altstore.io)，它们可以在手机上定期刷新签名，但初次安装流程比 Sideloadly 复杂，需要先装电脑端和一个 VPN 描述文件。先用 Sideloadly 把键盘跑起来更简单。
+
+### 常见报错
+
+| 现象 | 处理 |
+| --- | --- |
+| GitHub Actions 没有工作流 | 确认仓库根目录存在 `.github/workflows/build-ipa.yml`，且分支是 `main`。 |
+| Actions 里找不到 Artifact | 等构建完全结束；Artifact 在运行记录页面最下面。 |
+| Sideloadly 报签名失败 | 更新 Sideloadly、iTunes/Apple 设备驱动，确认 Apple ID 能正常登录；有些网络环境需要稳定连接 Apple 服务器。 |
+| 报 `No available App IDs` | 免费账号 App ID 用完了；换一个 Apple ID，或等 7 天。 |
+| 安装后无法打开 | 设置 → 通用 → VPN与设备管理，信任你的 Apple ID；检查开发者模式。 |
+| 键盘列表里找不到 | 先打开一次主 App，再去键盘设置；重启聊天 App 或手机。 |
+| 点「读取」没反应 | 确认已复制文字；确认打开「允许完全访问」；确认「从其他 App 粘贴」已允许；换一段文字再试。 |
+| 填入时插到了旧文字中间 | 发送前先把聊天输入框清空，再点「填入输入框」。 |
+
+---
+
+## 有 Mac 时直接编译
+
+如果你有 Mac，可以跳过 GitHub Actions：
+
+```bash
+brew install xcodegen
+cd ios
+xcodegen generate
+open HeartKeyboard.xcodeproj
+```
+
+在 Xcode 里选择 `HeartKeyboard` 工程，在 Signing & Capabilities 里勾选 **Automatically manage signing**，Team 选你自己的免费 Apple ID，连接 iPhone 运行。免费账号同样 7 天过期。
+
+---
+
+## 回复引擎和内容
+
+- 场景：27 类，包括疲惫、难过、生气、焦虑、生病、失眠、工作受挫、自我怀疑、冷战、分手危机、道歉、开心、想你、表白、夸你、感谢、关心你、穿搭、无聊、吃饭、天气、晚安等。
+- 语气：暧昧 / 恋爱 / 朋友 / 哄人。
+- 每次给 3 条不同策略：**接住情绪、升温、具体行动**；点「换一批」可以换一组。
+- 全部在本地由 `docs/engine.js` 生成，不需要 AI API，不花钱，不上传消息。
+
+它不是大模型，不会真正理解每句话的微妙含义。它是按关键词和场景匹配的「本地话术库 + 组合逻辑」。所以：
+
+- 发之前最好自己改一两个字，让它更像你说话；
+- 遇到不常见的场景，可能会走通用回复；
+- 不要机械照搬，更不要用它去操控别人。高情商的核心是认真听、尊重对方的感受。
+
+### 修改回复内容
+
+1. 编辑 `docs/engine.js` 里的场景或模板。
+2. 在项目根目录运行：
+   ```bash
+   node scripts/verify-engine.cjs
+   ```
+   确认 648 组生成没有结构问题。
+3. 把 `docs/engine.js` 同步到键盘扩展：
+   - Windows：`powershell -ExecutionPolicy Bypass -File scripts/sync-engine.ps1`
+   - Mac/Linux：`bash scripts/sync-engine.sh`
+4. 重新上传 GitHub，Actions 会自动重新编译 IPA。
+
+---
+
+## 项目结构
+
+```
+heart-keyboard/
+├─ docs/                        网页版 / PWA（GitHub Pages 用这个目录）
+│  ├─ index.html
+│  ├─ styles.css
+│  ├─ app.js
+│  ├─ engine.js                 ← 回复引擎（网页和键盘共用同一份）
+│  ├─ manifest.webmanifest
+│  ├─ sw.js
+│  └─ icons/
+├─ ios/
+│  ├─ project.yml               XcodeGen 工程定义
+│  ├─ App/                      SwiftUI 主 App（开启指引、隐私说明）
+│  ├─ Keyboard/                 UIKit 键盘扩展
+│  ├─ Shared/ReplyEngine.swift  用 JavaScriptCore 加载 engine.js
+│  └─ Resources/engine.js       从 docs/engine.js 复制过来
+├─ .github/workflows/build-ipa.yml   GitHub Actions 生成未签名 IPA
+├─ scripts/
+│  ├─ verify-engine.cjs
+│  ├─ sync-engine.ps1
+│  └─ sync-engine.sh
+└─ README.md
+```
+
+### 隐私说明
+
+- 网页版：不发起任何业务网络请求；只把 `engine.js` 等静态文件放到你自己的托管地址。回复不写入服务器，输入内容也不保存。
+- iOS 键盘：没有 `URLSession`、没有分析 SDK、没有 App Group。设置里的「允许完全访问」是苹果对自定义键盘读取剪贴板的统一权限；源码里没有任何上传逻辑。
+- 剪贴板只在点「读取」时读，不在后台自动读。
+
+### 已验证 / 未验证
+
+- 已验证：回复引擎 648 组生成、23 个意图识别用例；网页版在 Chromium 移动视口下测试了自动生成、切换语气、换一批、清空、示例、离线重载和深色模式，没有控制台错误。
+- 待验证：iOS 工程需要在 Mac 或 GitHub Actions 上编译；当前这台 Windows 电脑无法编译 iOS 代码。如果 Actions 构建报错，把日志发给我，我继续改。
+
+---
+
+## 许可
+
+仅限你自己个人使用。不要上架、转卖或用来冒充真人情感关系。回复内容请自己把关。
