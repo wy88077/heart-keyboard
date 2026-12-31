@@ -50,6 +50,7 @@ final class TypingKeyboardView: UIView {
     private let rowsStack = UIStackView()
     private let nineKeyContainer = UIView()
     private let contentStack = UIStackView()
+    private var candidateBarHeightConstraint: NSLayoutConstraint?
 
     private var shifted = false
     private var candidates: [String] = []
@@ -194,6 +195,10 @@ final class TypingKeyboardView: UIView {
         nineKeyContainer.isHidden = true
         addSubview(contentStack)
 
+        let candidateBarHeightConstraint = candidateBar.heightAnchor.constraint(equalToConstant: 38)
+        self.candidateBarHeightConstraint = candidateBarHeightConstraint
+        candidateBar.isHidden = true
+
         let preeditWidthConstraint = preeditLabel.widthAnchor.constraint(equalToConstant: 58)
         preeditWidthConstraint.priority = UILayoutPriority(999)
 
@@ -203,7 +208,7 @@ final class TypingKeyboardView: UIView {
             contentStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            candidateBar.heightAnchor.constraint(equalToConstant: 38),
+            candidateBarHeightConstraint,
 
             preeditWidthConstraint,
             previousPageButton.widthAnchor.constraint(equalToConstant: 16),
@@ -560,6 +565,14 @@ final class TypingKeyboardView: UIView {
         }
 
         candidateStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let hasCandidateContent: Bool
+        if mode == .pinyin26 || mode == .pinyin9 {
+            hasCandidateContent = !candidatePreEdit.isEmpty || !candidates.isEmpty
+        } else {
+            hasCandidateContent = false
+        }
+        candidateBar.isHidden = !hasCandidateContent
+        candidateBarHeightConstraint?.constant = hasCandidateContent ? 38 : 0
         guard !candidates.isEmpty else {
             return
         }

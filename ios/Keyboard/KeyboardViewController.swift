@@ -575,7 +575,32 @@ final class KeyboardViewController: UIInputViewController {
         updateGlobeVisibility()
         typingView.setMode(typingLayoutMode)
         updateKeyboardPane()
+        applySkinToChrome(keyboardSkin)
         feedback.prepare()
+    }
+
+    private func applySkinToChrome(_ skin: KeyboardSkin) {
+        view.backgroundColor = skin.background
+        contentView.backgroundColor = skin.background
+        brandLabel.textColor = skin.text
+        sourceLabel.textColor = skin.secondaryText
+
+        let headerButtons = [globeButton, inputModeButton, resizeButton, dismissButton, settingsButton]
+        for button in headerButtons {
+            button.tintColor = skin.text
+            button.backgroundColor = skin.controlBackground
+        }
+
+        typingModeControl.selectedSegmentTintColor = skin.accent
+        typingModeControl.backgroundColor = skin.controlBackground
+        typingModeControl.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: skin.accentText
+        ], for: .selected)
+        typingModeControl.setTitleTextAttributes([
+            .font: UIFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: skin.text
+        ], for: .normal)
     }
 
     private var titleText: String {
@@ -2611,6 +2636,7 @@ extension KeyboardViewController: InputModePanelViewDelegate {
         keyboardSkin = skin
         UserDefaults.standard.set(skin.key, forKey: keyboardSkinDefaultsKey)
         typingView.applySkin(skin)
+        applySkinToChrome(skin)
         hideInputModePanel()
         feedback.impactOccurred()
     }
