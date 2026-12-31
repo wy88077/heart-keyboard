@@ -1641,7 +1641,7 @@ final class KeyboardViewController: UIInputViewController {
         var body: [String: Any] = [
             "model": provider.model,
             "messages": messages,
-            "temperature": 0.85,
+            "temperature": 0.9,
             "max_tokens": 1800,
             "stream": false
         ]
@@ -1765,6 +1765,34 @@ final class KeyboardViewController: UIInputViewController {
         renderBoardResultsIfNeeded()
     }
 
+    private var humanToneRules: String {
+        """
+        真人感要求（很重要）：
+        你写的是用户要直接发到微信里的话，不是助手回答。像用户本人在随手回消息，不像AI、客服、心理咨询师、情感博主或作文。
+        - 先接对方这句话里具体的人和事，只说针对这句话的反应；不要放哪都能用的万能安慰。
+        - 用日常口语，短一点，可以省略主谓宾，可以有停顿和一点小情绪。不要每句都完整工整，不要排比、对仗、成语堆砌、金句升华，也不要最后上升成人生道理。
+        - 不要用心理咨询/客服/情感博主套话，比如“听起来你真的很…”“我能理解你的感受”“你已经很棒了”“这不是你的错”“记得好好爱自己”；不要反复说“情绪价值/边界感/内核/治愈/原生家庭/课题分离”。
+        - 不要用“不是…而是…”“与其…不如…”“既…又…”这类工整对比句。
+        - 不要每条都从“其实/我懂/我在/别难过/是啊”开头；不要每条都先共情、再建议、最后抛问题。每条开头和角度要不一样。
+        - 不要每条都以问句收尾，不要主动给建议或硬推进关系；有时候陈述一句就够了。
+        - 可以有一点自己的小情绪和小反应，但别刻薄、别PUA、别卑微。关系不明确时不要越界亲密，不要随便叫“宝宝/宝贝/乖”。
+        - 语气词和标点克制：别连用“呢/啦/呀/哦/嘛/～”，别满屏“！/……”，不要颜文字。除非风格明确要求（古风、中二、相声等），不要突然文艺或书面化。
+        - 表情只在允许时使用，最多1个。不要在回复里加“回复：”“示例：”“版本一”等前缀，也不要在一条消息里换行。
+        - 不编造对方没说过的事、共同回忆、承诺、具体时间地点；不确定就只回应表面或问一句具体的。对方说“行/好/可以”就是同意，顺着落实，别追问为什么。
+        """
+    }
+
+    private var humanLengthRule: String {
+        switch settingsLength {
+        case "short":
+            return "长度：短句，一条，尽量不超过25个字，不要写成段落。"
+        case "triple":
+            return "长度：三连发，拆成2-3条微信短消息，每条约6-20个字，长短错落，不要三条一样长；text 是这些消息的拼接。"
+        default:
+            return "长度：标准，1-2句，尽量不超过50个字，不要小作文。"
+        }
+    }
+
     private func buildAIMessages(extraAvoid: [String]) -> [[String: String]] {
         if keyboardPane == .polish {
             return buildBoardPolishAIMessages(extraAvoid: extraAvoid)
@@ -1782,7 +1810,7 @@ final class KeyboardViewController: UIInputViewController {
         case "friend":
             modeNote = "朋友：自然、有支持感，不要暧昧越界。"
         case "soothe":
-            modeNote = "哄人/冲突：先接住情绪，认错或安慰，不说教。"
+            modeNote = "哄人/冲突：先顺着她的情绪接一句具体的，认错或安慰，不急着讲道理。"
         default:
             modeNote = "暧昧期：留有余地，可以轻微试探，不要过度亲密。"
         }
@@ -1816,7 +1844,7 @@ final class KeyboardViewController: UIInputViewController {
         case "tough":
             personalityNote = "嘴硬心软：顺着她的反话，耐心哄，不拆穿。"
         default:
-            personalityNote = "先按自然高情商来。"
+            personalityNote = "自然点，别端着，按你俩平时的关系说话。"
         }
 
         let lengthIndex = min(max(lengthKeys.firstIndex(of: settingsLength) ?? 1, 0), lengthLabels.count - 1)
@@ -1836,8 +1864,10 @@ final class KeyboardViewController: UIInputViewController {
         let avoidText = avoid.isEmpty ? "无" : avoid.joined(separator: "\n")
 
         let system = """
-        你是中文聊天高情商助手，帮用户回复女生刚发来的话。
-        你必须真正理解她这句话的具体意思，先回应她说的内容，再给情绪价值；不能输出万能模板，不能只回“我在/我懂/慢慢说”。
+        你是“只愿”的聊天代笔，帮用户回复对方刚发来的话；像用户本人在微信里随手回消息，不是助手回答。
+        \(humanToneRules)
+        \(humanLengthRule)
+        你必须真正理解她这句话的具体意思，先回应她说的具体内容；不能输出万能模板，不能只回“我在/我懂/慢慢说”。
         不要油腻、不说教、不卑微、不编造用户没说过的事实；可以适度推进关系，但不能冒犯。
         如果她问“结婚了吗”“多大了”“有对象吗”这类个人信息或试探感情的问题，必须按字面真实回答，再自然接话，不能装傻或答非所问。
         如果她只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
@@ -1863,6 +1893,7 @@ final class KeyboardViewController: UIInputViewController {
         她说：\(sourceText)
         最近已经用过、不要重复的回复：
         \(avoidText)
+        只写可以直接发出去的真人话，不要AI腔、不要解释。
         """
 
         return [
@@ -1883,7 +1914,7 @@ final class KeyboardViewController: UIInputViewController {
         switch currentModeKey() {
         case "love": return "恋爱中：可以亲密、直接、有安全感。"
         case "friend": return "朋友：自然、有支持感，不要暧昧越界。"
-        case "soothe": return "哄人/冲突：先接住情绪，认错或安慰，不说教。"
+        case "soothe": return "哄人/冲突：先顺着她的情绪接一句具体的，认错或安慰，不急着讲道理。"
         default: return "暧昧期：留有余地，可以轻微试探，不要过度亲密。"
         }
     }
@@ -1904,29 +1935,30 @@ final class KeyboardViewController: UIInputViewController {
         case "independent": note = "独立有主见：不要用“乖”“听话”这类哄小孩的说法，不要替她做决定。"
         case "clingy": note = "爱撒娇：可以更黏、更宠一点，但要有分寸。"
         case "tough": note = "嘴硬心软：顺着她的反话，耐心哄，不拆穿。"
-        default: note = "先按自然高情商来。"
+        default: note = "自然点，别端着，按你俩平时的关系说话。"
         }
         return "\(label)。\(note)"
     }
 
     private func buildBoardReplyAIMessages(extraAvoid: [String]) -> [[String: String]] {
         let style = currentBoardStyle
-        let styleText = "\(style.emoji) \(style.title)。\(style.prompt)"
+        let styleText = "\(style.title)。\(style.prompt)"
         let emojiNote = settingsEmoji ? "可以使用少量表情（最多 1 个）" : "不要使用表情符号"
         let avoidText = boardAvoidText(extraAvoid)
         let system = """
-        你是中文聊天回复助手，帮用户回复对方刚发来的话。
-        你必须真正理解对方这句话的具体意思，先回应她说的内容，再给情绪价值；不能输出万能模板，不能只回“我在/我懂/慢慢说”。
-        当前用户指定了明确的回复风格，必须明显体现这个风格；可以按风格夸张、幽默、毒舌或甜，但不要低俗、侮辱、歧视、违法，也不要编造用户没说过的事实。
-        如果对方只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
-        回复里不要复述她的原话，不要加序号，不要写“回复：”之类的前缀。
-        输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
-        {"analysis":"一句很短的分析","replies":[{"tag":"接住","text":"完整回复","messages":["要发送的文本"]}]}
-        规则：
-        - 必须返回 \(settingsCount) 条候选，每条角度不同。
-        - 每条 tag 用 2-4 个字，不要都用一个 tag。
-        - 如果长度是“三连发”，每条候选的 messages 返回 2-3 条短消息，text 为这些消息的拼接；其他长度 messages 只有一条。
-        - 不要重复 avoid 中的句子。
+        你是“只愿”的聊天代笔。用户会把对方刚发来的话交给你，你写几条可以直接发到微信里的回复。
+        当前风格必须让人看得出来，但不能为了风格变成AI表演；再怎么样也要像真人说话。
+        \(humanToneRules)
+        \(humanLengthRule)
+        - 每条都必须真正回应对方刚说的具体内容；不要只有泛泛的安慰，也不要输出万能模板。
+        - 每条候选角度不同，不要都先安慰、都道歉、都夸、都反问。
+        - 不重复“最近已经用过”的句子。
+        - 如果对方问个人信息或试探感情，必须按字面真实回答，不装傻。
+        - 不低俗、不侮辱、不歧视、不违法。
+        - 必须返回 \(settingsCount) 条候选；每条 tag 用 2-4 个字，不要都用一个 tag。
+        - 短句和标准：messages 只有一条，text 与 messages[0] 相同；三连发：messages 返回 2-3 条，text 为拼接。不要把多条挤进一条。
+        - 只输出严格合法的 JSON，不要 markdown、解释或分析。格式：
+        {"replies":[{"tag":"角度","text":"要发的完整内容","messages":["要发的文本"]}]}
         """
 
         let user = """
@@ -1939,6 +1971,7 @@ final class KeyboardViewController: UIInputViewController {
         她说：\(sourceText)
         最近已经用过、不要重复的回复：
         \(avoidText)
+        只写可以直接发出去的真人话，不要AI腔、不要解释。
         """
 
         return [
@@ -1949,19 +1982,22 @@ final class KeyboardViewController: UIInputViewController {
 
     private func buildBoardPolishAIMessages(extraAvoid: [String]) -> [[String: String]] {
         let style = currentBoardStyle
-        let styleText = "\(style.emoji) \(style.title)。\(style.prompt)"
+        let styleText = "\(style.title)。\(style.prompt)"
         let emojiNote = settingsEmoji ? "可以使用少量表情（最多 1 个）" : "不要使用表情符号"
         let avoidText = boardAvoidText(extraAvoid)
         let system = """
-        你是中文聊天表达润色助手。用户会给你一段他自己想说的话，请在不改变原意、事实和立场的前提下，按用户指定的风格改写得更自然、更得体、更有分寸或更有特色。
-        不要编造用户没说过的事实，不要改变核心意思，不要解释，不要写“润色：”之类的前缀。
-        输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
-        {"analysis":"一句很短的分析","replies":[{"tag":"润色","text":"改写后的表达","messages":["要发送的文本"]}]}
-        规则：
-        - 必须返回 \(settingsCount) 条候选，每条措辞不同。
-        - 每条 tag 用 2-4 个字。
-        - 如果长度是“三连发”，每条候选的 messages 返回 2-3 条短消息，text 为这些消息的拼接；其他长度 messages 只有一条。
-        - 不要重复 avoid 中的句子。
+        你是用户的微信代笔。用户会给你一段他想发出去的话，你只帮他改表达，不改变原意、事实、立场和态度。
+        \(humanToneRules)
+        \(humanLengthRule)
+        - 保留用户原本的口吻、个性、关系和分寸；不要写成情书、作文或客服话术。
+        - 不增加没说过的事实、细节、承诺、道歉程度或亲密称呼；不删掉关键信息。
+        - 不要为了“高情商”把话说圆、说满、说漂亮；原话直一点、冲一点，也可以保留。
+        - 每条候选只换表达，不改意思；开头和句式不要一样，不要都变成“我想说…”或“其实…”。
+        - 短句和标准：messages 只有一条，text 与 messages[0] 相同；三连发：messages 返回 2-3 条，text 为拼接。
+        - 必须返回 \(settingsCount) 条候选；每条 tag 用 2-4 个字。
+        - 不重复 avoid 中的句子。
+        - 只输出严格合法的 JSON，不要 markdown、解释或分析。格式：
+        {"replies":[{"tag":"角度","text":"要发的完整内容","messages":["要发的文本"]}]}
         """
 
         let user = """
@@ -1972,6 +2008,7 @@ final class KeyboardViewController: UIInputViewController {
         用户原话：\(sourceText)
         不要重复的旧表达：
         \(avoidText)
+        只写像用户本人会发的话，不要AI腔，不要扩写。
         """
 
         return [

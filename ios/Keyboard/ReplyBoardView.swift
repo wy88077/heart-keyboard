@@ -12,19 +12,19 @@ struct ReplyBoardStyle {
     let prompt: String
 
     static let all: [ReplyBoardStyle] = [
-        ReplyBoardStyle(key: "gaoqing", title: "高情商", emoji: "🌈", prompt: "高情商：先接住情绪，再给情绪价值；自然、会说人话、不油腻。"),
-        ReplyBoardStyle(key: "ziran", title: "自然表达", emoji: "🔗", prompt: "自然表达：像平时随口说出来的，不要模板感，不要堆土味情话。"),
-        ReplyBoardStyle(key: "youmo", title: "幽默", emoji: "😂", prompt: "幽默：轻松、有梗、能接住玩笑，好笑但不冒犯。"),
-        ReplyBoardStyle(key: "tianyan", title: "甜言蜜语", emoji: "🍭", prompt: "甜言蜜语：亲密、会哄、会说甜话；可以甜，但不要假到油腻。"),
-        ReplyBoardStyle(key: "dui", title: "怼一下", emoji: "💥", prompt: "怼一下：轻微斗嘴、反将一军、带一点锋利感，不能人身攻击或真的伤人。"),
-        ReplyBoardStyle(key: "zhonger", title: "中二少年", emoji: "💪", prompt: "中二少年：热血、夸张、带一点动漫台词感，自己也知道有点中二。"),
-        ReplyBoardStyle(key: "wenyan", title: "文言古风", emoji: "📜", prompt: "文言古风：文白夹杂或古风腔调，像古装剧台词，但必须让人看得懂。"),
-        ReplyBoardStyle(key: "sheniu", title: "社牛", emoji: "🤠", prompt: "社牛：自来熟、热情、主动、会接场，不冷场，可以稍微夸张。"),
-        ReplyBoardStyle(key: "xiaoshuo", title: "小说男主", emoji: "🎬", prompt: "小说男主：低沉、克制、带一点暧昧张力，像言情小说男主台词，但不要油腻。"),
-        ReplyBoardStyle(key: "gaoleng", title: "高冷毒舌", emoji: "❄️", prompt: "高冷毒舌：表面冷淡、话少、带点毒舌吐槽，但藏着在意，不能羞辱人。"),
-        ReplyBoardStyle(key: "zhexue", title: "哲学废话王", emoji: "🤔", prompt: "哲学废话王：一本正经地讲道理或废话文学，绕一点但有趣，最后要落回聊天。"),
-        ReplyBoardStyle(key: "xiangsheng", title: "相声搭子", emoji: "🎤", prompt: "相声搭子：捧哏逗哏、有包袱、有来回，用口语形成喜剧节奏。"),
-        ReplyBoardStyle(key: "tiangou", title: "舔狗", emoji: "🐶", prompt: "舔狗：彩虹屁、疯狂夸、拍马屁、顺着她；热情但不低俗、不卑微，带一点可爱感。")
+        ReplyBoardStyle(key: "gaoqing", title: "高情商", emoji: "🌈", prompt: "高情商：先听懂她在说什么，再像熟人一样接一句；关心要具体，不堆安慰，不做心理咨询，不写万能高情商话术。"),
+        ReplyBoardStyle(key: "ziran", title: "自然表达", emoji: "🔗", prompt: "自然表达：像平时微信随手发，短、口语、有具体反应；不端着、不铺垫，不写标准答案。"),
+        ReplyBoardStyle(key: "youmo", title: "幽默", emoji: "😂", prompt: "幽默：有具体笑点，抓她的话头抖机灵；像朋友聊天，不背冷笑话，不硬凑网络梗。"),
+        ReplyBoardStyle(key: "tianyan", title: "甜言蜜语", emoji: "🍭", prompt: "甜言蜜语：甜在细节和偏心，像真的在谈恋爱；少用“你是我的全世界”这种模板，不油腻。"),
+        ReplyBoardStyle(key: "dui", title: "怼一下", emoji: "💥", prompt: "怼一下：像熟人斗嘴，抓她话头反将一军；有来回但不真伤人，不羞辱、不低俗。"),
+        ReplyBoardStyle(key: "zhonger", title: "中二少年", emoji: "💪", prompt: "中二少年：像真人突然犯中二，热血夸张但别念一大段设定；带一点自己也知道在犯傻的可爱。"),
+        ReplyBoardStyle(key: "wenyan", title: "文言古风", emoji: "📜", prompt: "文言古风：短促、有古意，像古装人物随口一说；别堆典故、骈文和生僻词，要让人一眼看懂。"),
+        ReplyBoardStyle(key: "sheniu", title: "社牛", emoji: "🤠", prompt: "社牛：自来熟、热情、会接场，不冷场；像真的会聊天的朋友，不像主持人背串词。"),
+        ReplyBoardStyle(key: "xiaoshuo", title: "小说男主", emoji: "🎬", prompt: "小说男主：克制、有画面和留白，像真人说话；避开“低沉沙哑、眸色一暗、呼吸一滞”这类霸总套话，不油腻。"),
+        ReplyBoardStyle(key: "gaoleng", title: "高冷毒舌", emoji: "❄️", prompt: "高冷毒舌：话少、冷幽默、带点刺，但刺的是事不是人；别PUA、别羞辱，也别硬装高冷。"),
+        ReplyBoardStyle(key: "zhexue", title: "哲学废话王", emoji: "🤔", prompt: "哲学废话王：一本正经地绕一句废话文学，像朋友胡说八道；别真写成论文、鸡汤或大道理。"),
+        ReplyBoardStyle(key: "xiangsheng", title: "相声搭子", emoji: "🎤", prompt: "相声搭子：一逗一捧、有来有回；用口语节奏，不要每句都抖包袱，也不要硬煽情。"),
+        ReplyBoardStyle(key: "tiangou", title: "舔狗", emoji: "🐶", prompt: "舔狗：夸她刚说的具体点，彩虹屁要具体；别用“你值得全世界”这类模板，热情但体面，不卑微。")
     ]
 }
 
