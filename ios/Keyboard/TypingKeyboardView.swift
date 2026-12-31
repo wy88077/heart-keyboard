@@ -351,6 +351,8 @@ final class TypingKeyboardView: UIView {
             rebuildSymbols()
         case .emoji:
             rebuildEmoji()
+        case .pinyin9:
+            break
         }
 
         refreshCandidateBar()

@@ -55,7 +55,7 @@ enum ScreenshotOCR {
                 let box = observation.boundingBox
                 if Self.isInterfaceChrome(text) { continue }
                 let hasCJK = text.unicodeScalars.contains { scalar in
-                    (0x4E00...0x9FFF).contains(scalar.value)
+                    (0x4E00...0x9FFF).contains(Int(scalar.value))
                 }
                 lines.append(Line(
                     text: text,

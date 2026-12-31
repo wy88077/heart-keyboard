@@ -970,6 +970,7 @@ final class KeyboardViewController: UIInputViewController {
             lastPinyinState = nil
             typingView.clearCandidates()
             let context: ReplyBoardContext = keyboardPane == .polish ? .polish : .reply
+            var didResetBoard = false
             if boardRequestContext != context {
                 boardRequestContext = context
                 boardView.setContext(context)
@@ -979,8 +980,19 @@ final class KeyboardViewController: UIInputViewController {
                 loadingIndicator.stopAnimating()
                 boardStyleKey = "gaoqing"
                 lastInsertedBoardReply = nil
+                didResetBoard = true
+            }
+            if didResetBoard, keyboardPane == .polish {
+                let before = textDocumentProxy.documentContextBeforeInput ?? ""
+                let selected = textDocumentProxy.selectedText ?? ""
+                let draft = (before + selected).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !draft.isEmpty {
+                    sourceText = String(draft.prefix(1000))
+                    boardView.setSource(sourceText)
+                }
             }
             boardView.setSource(sourceText)
+            boardView.setSelectedStyleKey(boardStyleKey)
         }
     }
 

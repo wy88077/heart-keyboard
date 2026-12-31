@@ -468,7 +468,7 @@ final class ReplyBoardView: UIView {
         styleRowsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         let columns = 3
-        let rowCount = max(1, Int(ceil(Double(styles.count) / Double(columns))))
+        let rowCount = max(1, (styles.count + columns - 1) / columns)
         for rowIndex in 0..<rowCount {
             var items: [UIView] = []
             for column in 0..<columns {
