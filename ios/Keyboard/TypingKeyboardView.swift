@@ -25,6 +25,7 @@ protocol TypingKeyboardViewDelegate: AnyObject {
     func typingKeyboardViewDidSpace(_ view: TypingKeyboardView)
     func typingKeyboardViewDidCommitFirst(_ view: TypingKeyboardView)
     func typingKeyboardViewDidSend(_ view: TypingKeyboardView)
+    func typingKeyboardViewDidInsertNewline(_ view: TypingKeyboardView)
     func typingKeyboardView(_ view: TypingKeyboardView, didSelectCandidateAt index: Int)
     func typingKeyboardView(_ view: TypingKeyboardView, didRequestPageChange delta: Int)
 }
@@ -48,6 +49,7 @@ final class TypingKeyboardView: UIView {
     private let previousPageButton = UIButton(type: .system)
     private let nextPageButton = UIButton(type: .system)
     private let rowsStack = UIStackView()
+    private let nineKeyContainer = UIView()
     private let contentStack = UIStackView()
 
     private var shifted = false
@@ -100,6 +102,18 @@ final class TypingKeyboardView: UIView {
         refreshCandidateBar()
     }
 
+    private func switchMode(to newMode: TypingMode) {
+        guard newMode != mode else {
+            return
+        }
+        mode = newMode
+        modeControl.selectedSegmentIndex = newMode.rawValue
+        shifted = false
+        clearCandidates()
+        rebuildKeyboard()
+        delegate?.typingKeyboardView(self, didChangeMode: newMode)
+    }
+
     private func configureView() {
         backgroundColor = .clear
 
@@ -120,11 +134,7 @@ final class TypingKeyboardView: UIView {
         modeControl.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
             let raw = self.modeControl.selectedSegmentIndex
-            self.mode = TypingMode(rawValue: raw) ?? .pinyin26
-            self.shifted = false
-            self.clearCandidates()
-            self.rebuildKeyboard()
-            self.delegate?.typingKeyboardView(self, didChangeMode: self.mode)
+            self.switchMode(to: TypingMode(rawValue: raw) ?? .pinyin26)
         }, for: .valueChanged)
 
         candidateBar.translatesAutoresizingMaskIntoConstraints = false
@@ -177,6 +187,8 @@ final class TypingKeyboardView: UIView {
         rowsStack.distribution = .fillEqually
         rowsStack.setContentHuggingPriority(.defaultLow, for: .vertical)
 
+        configureNineKeyView()
+
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         contentStack.axis = .vertical
         contentStack.alignment = .fill
@@ -184,6 +196,8 @@ final class TypingKeyboardView: UIView {
         contentStack.addArrangedSubview(modeControl)
         contentStack.addArrangedSubview(candidateBar)
         contentStack.addArrangedSubview(rowsStack)
+        contentStack.addArrangedSubview(nineKeyContainer)
+        nineKeyContainer.isHidden = true
         addSubview(contentStack)
 
         let preeditWidthConstraint = preeditLabel.widthAnchor.constraint(equalToConstant: 58)
@@ -211,8 +225,115 @@ final class TypingKeyboardView: UIView {
         ])
     }
 
+    private func configureNineKeyView() {
+        nineKeyContainer.translatesAutoresizingMaskIntoConstraints = false
+        nineKeyContainer.isHidden = true
+        nineKeyContainer.setContentHuggingPriority(.defaultLow, for: .vertical)
+
+        let leftColumn = UIStackView(arrangedSubviews: [
+            punctuationKey("，"),
+            punctuationKey("。"),
+            punctuationKey("?"),
+            punctuationKey("!")
+        ])
+        leftColumn.axis = .vertical
+        leftColumn.alignment = .fill
+        leftColumn.spacing = 4
+        leftColumn.distribution = .fillEqually
+        leftColumn.translatesAutoresizingMaskIntoConstraints = false
+        leftColumn.widthAnchor.constraint(equalToConstant: 36).isActive = true
+
+        let digitRows = [
+            makeKeyboardRow([
+                makeModeKey(title: "@/.", mode: .symbols, fontSize: 15, badge: "1"),
+                makeKey(title: "ABC", style: .letter, fontSize: 18, input: "2", badge: "2"),
+                makeKey(title: "DEF", style: .letter, fontSize: 18, input: "3", badge: "3")
+            ]),
+            makeKeyboardRow([
+                makeKey(title: "GHI", style: .letter, fontSize: 18, input: "4", badge: "4"),
+                makeKey(title: "JKL", style: .letter, fontSize: 18, input: "5", badge: "5"),
+                makeKey(title: "MNO", style: .letter, fontSize: 18, input: "6", badge: "6")
+            ]),
+            makeKeyboardRow([
+                makeKey(title: "PQRS", style: .letter, fontSize: 18, input: "7", badge: "7"),
+                makeKey(title: "TUV", style: .letter, fontSize: 18, input: "8", badge: "8"),
+                makeKey(title: "WXYZ", style: .letter, fontSize: 18, input: "9", badge: "9")
+            ])
+        ]
+        let grid = UIStackView(arrangedSubviews: digitRows)
+        grid.axis = .vertical
+        grid.alignment = .fill
+        grid.spacing = 5
+        grid.distribution = .fillEqually
+
+        let rightColumn = UIStackView(arrangedSubviews: [
+            backspaceKey(),
+            newlineKey(),
+            inputKey("0")
+        ])
+        rightColumn.axis = .vertical
+        rightColumn.alignment = .fill
+        rightColumn.spacing = 5
+        rightColumn.distribution = .fillEqually
+        rightColumn.translatesAutoresizingMaskIntoConstraints = false
+        rightColumn.widthAnchor.constraint(equalToConstant: 46).isActive = true
+
+        let topArea = UIStackView(arrangedSubviews: [leftColumn, grid, rightColumn])
+        topArea.translatesAutoresizingMaskIntoConstraints = false
+        topArea.axis = .horizontal
+        topArea.alignment = .fill
+        topArea.spacing = 5
+        topArea.distribution = .fill
+
+        let bottomRow = makeKeyboardRow([
+            makeModeKey(title: "符号", mode: .symbols, fontSize: 13),
+            makeModeKey(title: "123", mode: .symbols, fontSize: 13),
+            spaceKey(),
+            makeModeKey(title: "中/英", mode: .english, fontSize: 12),
+            sendKey()
+        ])
+        bottomRow.translatesAutoresizingMaskIntoConstraints = false
+
+        nineKeyContainer.addSubview(topArea)
+        nineKeyContainer.addSubview(bottomRow)
+
+        NSLayoutConstraint.activate([
+            topArea.topAnchor.constraint(equalTo: nineKeyContainer.topAnchor),
+            topArea.leadingAnchor.constraint(equalTo: nineKeyContainer.leadingAnchor),
+            topArea.trailingAnchor.constraint(equalTo: nineKeyContainer.trailingAnchor),
+
+            bottomRow.topAnchor.constraint(equalTo: topArea.bottomAnchor, constant: 5),
+            bottomRow.leadingAnchor.constraint(equalTo: nineKeyContainer.leadingAnchor),
+            bottomRow.trailingAnchor.constraint(equalTo: nineKeyContainer.trailingAnchor),
+            bottomRow.bottomAnchor.constraint(equalTo: nineKeyContainer.bottomAnchor),
+            bottomRow.heightAnchor.constraint(equalTo: nineKeyContainer.heightAnchor, multiplier: 0.24)
+        ])
+    }
+
+    private func makeModeKey(
+        title: String,
+        mode: TypingMode,
+        fontSize: CGFloat,
+        badge: String? = nil
+    ) -> UIButton {
+        let button = makeKey(title: title, style: .control, fontSize: fontSize, badge: badge)
+        button.addAction(UIAction { [weak self] _ in
+            self?.switchMode(to: mode)
+        }, for: .touchUpInside)
+        return button
+    }
+
     private func rebuildKeyboard() {
         rowsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        if mode == .pinyin9 {
+            rowsStack.isHidden = true
+            nineKeyContainer.isHidden = false
+            refreshCandidateBar()
+            return
+        }
+        nineKeyContainer.isHidden = true
+        rowsStack.isHidden = false
 
         switch mode {
         case .pinyin26:
@@ -226,8 +347,6 @@ final class TypingKeyboardView: UIView {
                 self.shifted.toggle()
                 self.rebuildKeyboard()
             })
-        case .pinyin9:
-            rebuild9()
         case .symbols:
             rebuildSymbols()
         case .emoji:
@@ -248,31 +367,6 @@ final class TypingKeyboardView: UIView {
             punctuationKey(punctuation[0]),
             spaceKey(),
             punctuationKey(punctuation[1]),
-            sendKey()
-        ])
-        [row1, row2, row3, row4].forEach { rowsStack.addArrangedSubview($0) }
-    }
-
-    private func rebuild9() {
-        let row1 = makeKeyboardRow([
-            punctuationKey("，"),
-            makeKey(title: "2 abc", style: .letter, fontSize: 18, input: "2"),
-            makeKey(title: "3 def", style: .letter, fontSize: 18, input: "3")
-        ])
-        let row2 = makeKeyboardRow([
-            makeKey(title: "4 ghi", style: .letter, fontSize: 18, input: "4"),
-            makeKey(title: "5 jkl", style: .letter, fontSize: 18, input: "5"),
-            makeKey(title: "6 mno", style: .letter, fontSize: 18, input: "6")
-        ])
-        let row3 = makeKeyboardRow([
-            makeKey(title: "7 pqrs", style: .letter, fontSize: 18, input: "7"),
-            makeKey(title: "8 tuv", style: .letter, fontSize: 18, input: "8"),
-            makeKey(title: "9 wxyz", style: .letter, fontSize: 18, input: "9")
-        ])
-        let row4 = makeKeyboardRow([
-            backspaceKey(),
-            punctuationKey("。"),
-            spaceKey(),
             sendKey()
         ])
         [row1, row2, row3, row4].forEach { rowsStack.addArrangedSubview($0) }
@@ -377,6 +471,15 @@ final class TypingKeyboardView: UIView {
         return button
     }
 
+    private func newlineKey() -> UIButton {
+        let button = makeKey(title: "换行", style: .control, fontSize: 13)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.delegate?.typingKeyboardViewDidInsertNewline(self)
+        }, for: .touchUpInside)
+        return button
+    }
+
     private enum KeyStyle: Equatable {
         case letter
         case control
@@ -387,7 +490,8 @@ final class TypingKeyboardView: UIView {
         title: String,
         style: KeyStyle,
         fontSize: CGFloat,
-        input: String? = nil
+        input: String? = nil,
+        badge: String? = nil
     ) -> UIButton {
         let button = UIButton(type: .system)
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -408,6 +512,19 @@ final class TypingKeyboardView: UIView {
         button.layer.cornerRadius = 7
         button.layer.cornerCurve = .continuous
         button.contentEdgeInsets = UIEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
+        if let badge = badge {
+            let badgeLabel = UILabel()
+            badgeLabel.translatesAutoresizingMaskIntoConstraints = false
+            badgeLabel.text = badge
+            badgeLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
+            badgeLabel.textColor = .secondaryLabel
+            badgeLabel.isUserInteractionEnabled = false
+            button.addSubview(badgeLabel)
+            NSLayoutConstraint.activate([
+                badgeLabel.topAnchor.constraint(equalTo: button.topAnchor, constant: 4),
+                badgeLabel.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6)
+            ])
+        }
         if input != nil {
             button.addAction(UIAction { [weak self] _ in
                 guard let self = self, let input = input else { return }

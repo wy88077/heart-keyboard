@@ -30,7 +30,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: 万亿输入法
+        CFBundleDisplayName: 只愿
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -56,10 +56,11 @@ targets:
       - path: Resources
     dependencies:
       - sdk: JavaScriptCore.framework
+      - sdk: Vision.framework
     info:
       path: Keyboard/Info.plist
       properties:
-        CFBundleDisplayName: 万亿输入法
+        CFBundleDisplayName: 只愿
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

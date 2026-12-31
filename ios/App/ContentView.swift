@@ -69,7 +69,7 @@ struct ContentView: View {
                 .shadow(color: Brand.rose.opacity(0.25), radius: 12, x: 0, y: 8)
 
             VStack(alignment: .leading, spacing: 3) {
-            Text("万亿输入法")
+            Text("只愿")
                     .font(.system(size: 21, weight: .bold))
                     .foregroundStyle(.primary)
                 Text("只给重要的人，认真回消息")
@@ -101,7 +101,7 @@ struct ContentView: View {
                 .lineSpacing(4)
                 .foregroundStyle(.primary)
 
-                    Text("复制她的话，在万亿输入法里点「读取」，再选一条最像你会说的。")
+                    Text("复制她的话，在只愿里点「读取」，再选一条最像你会说的。")
                 .font(.system(size: 14, weight: .regular))
                 .lineSpacing(3)
                 .foregroundStyle(.secondary)
@@ -123,17 +123,17 @@ struct ContentView: View {
                 StepRow(
                     number: 1,
                     title: "加进键盘列表",
-                    detail: "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选择「万亿输入法」。"
+                    detail: "设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 选择「只愿」。"
                 )
                 StepRow(
                     number: 2,
                     title: "打开完全访问",
-                    detail: "点进「万亿输入法」，打开「允许完全访问」。它用于读取剪贴板、联网 AI 和保存 Key。"
+                    detail: "点进「只愿」，打开「允许完全访问」。它用于读取剪贴板、联网 AI 和保存 Key。"
                 )
                 StepRow(
                     number: 3,
                     title: "聊天时切换过来",
-                    detail: "在聊天输入框里长按地球图标，选择「万亿输入法」。"
+                    detail: "在聊天输入框里长按地球图标，选择「只愿」。"
                 )
 
                 Button(action: openSettings) {
@@ -202,7 +202,7 @@ struct ContentView: View {
 
     private var footer: some View {
         VStack(spacing: 5) {
-            Text("万亿输入法 · 1.0")
+            Text("只愿 · 1.0")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
             Text("只为你一个人做的输入法")

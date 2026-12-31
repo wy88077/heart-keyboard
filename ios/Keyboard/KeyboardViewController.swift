@@ -15,6 +15,12 @@ private struct AIResult {
     let provider: String
 }
 
+private enum KeyboardPane: Int {
+    case reply = 0
+    case polish = 1
+    case typing = 2
+}
+
 final class KeyboardViewController: UIInputViewController {
     private struct SettingOption {
         let key: String
@@ -36,6 +42,7 @@ final class KeyboardViewController: UIInputViewController {
     private let aiKeyDefaultsKey = "heartKeyboardZhipuKey"
     private let deepSeekKeyDefaultsKey = "heartKeyboardDeepSeekKey"
     private let typingModeDefaultsKey = "heartKeyboardTypingMode"
+    private let keyboardPaneDefaultsKey = "heartKeyboardPane"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
@@ -66,7 +73,7 @@ final class KeyboardViewController: UIInputViewController {
     private let styleLabels = ["克制", "自然", "直球"]
 
     private let contentView = UIView()
-    private let typingModeControl = UISegmentedControl(items: ["打字", "高情商"])
+    private let typingModeControl = UISegmentedControl(items: ["帮你回", "帮润色", "输入法"])
     private let headerStack = UIStackView()
     private let bottomStack = UIStackView()
     private let globeButton = UIButton(type: .system)
@@ -92,6 +99,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private lazy var typingView: TypingKeyboardView = {
         let view = TypingKeyboardView(brandColor: brandColor)
+        view.delegate = self
+        return view
+    }()
+    private lazy var boardView: ReplyBoardView = {
+        let view = ReplyBoardView(brandColor: brandColor, styles: ReplyBoardStyle.all)
         view.delegate = self
         return view
     }()
@@ -134,8 +146,11 @@ final class KeyboardViewController: UIInputViewController {
     private var aiKeyTitleResetWorkItem: DispatchWorkItem?
     private let loadingIndicator = UIActivityIndicatorView(style: .medium)
     private var recentReplies: [String] = []
-    private var isTypingMode = true
+    private var keyboardPane: KeyboardPane = .typing
     private var lastPinyinState: PinyinState?
+    private var boardStyleKey = "gaoqing"
+    private var lastInsertedBoardReply: String?
+    private var boardRequestContext: ReplyBoardContext = .reply
 
     private var insertResetWorkItem: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
@@ -154,7 +169,7 @@ final class KeyboardViewController: UIInputViewController {
         loadSettings()
         configureView()
         if !engine.isAvailable {
-            showMessage("本地回复库没有加载成功，请重新安装一次。", title: "万亿")
+            showMessage("本地回复库没有加载成功，请重新安装一次。", title: "只愿")
         }
     }
 
@@ -184,7 +199,7 @@ final class KeyboardViewController: UIInputViewController {
         heightConstraint.priority = UILayoutPriority(999)
 
         typingModeControl.translatesAutoresizingMaskIntoConstraints = false
-        typingModeControl.selectedSegmentIndex = isTypingMode ? 0 : 1
+        typingModeControl.selectedSegmentIndex = keyboardPane.rawValue
         typingModeControl.selectedSegmentTintColor = brandColor
         typingModeControl.backgroundColor = .tertiarySystemFill
         typingModeControl.setTitleTextAttributes([
@@ -195,9 +210,9 @@ final class KeyboardViewController: UIInputViewController {
             .font: UIFont.systemFont(ofSize: 12, weight: .medium),
             .foregroundColor: UIColor.label
         ], for: .normal)
-        typingModeControl.accessibilityLabel = "切换打字或高情商回复"
+        typingModeControl.accessibilityLabel = "切换帮你回、帮润色或输入法"
         typingModeControl.addAction(UIAction { [weak self] _ in
-            self?.typingModeChanged()
+            self?.keyboardPaneChanged()
         }, for: .valueChanged)
 
         globeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -209,13 +224,9 @@ final class KeyboardViewController: UIInputViewController {
         globeButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .touchUpInside)
 
         brandLabel.translatesAutoresizingMaskIntoConstraints = false
-        brandLabel.text = "万亿输入法"
+        brandLabel.text = "只愿"
         brandLabel.font = .systemFont(ofSize: 14.5, weight: .bold)
         brandLabel.textColor = .label
-
-        readButton.translatesAutoresizingMaskIntoConstraints = false
-        configureReadButton()
-        readButton.addTarget(self, action: #selector(readClipboardTapped), for: .touchUpInside)
 
         dismissButton.translatesAutoresizingMaskIntoConstraints = false
         dismissButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
@@ -403,7 +414,6 @@ final class KeyboardViewController: UIInputViewController {
 
         contentView.addSubview(headerStack)
         contentView.addSubview(typingModeControl)
-        contentView.addSubview(readButton)
         contentView.addSubview(dismissButton)
         contentView.addSubview(settingsButton)
         contentView.addSubview(sourceLabel)
@@ -412,6 +422,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.addSubview(bottomStack)
         contentView.addSubview(inputControlsStack)
         contentView.addSubview(typingView)
+        contentView.addSubview(boardView)
 
         NSLayoutConstraint.activate([
             contentView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -425,7 +436,7 @@ final class KeyboardViewController: UIInputViewController {
 
             typingModeControl.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
             typingModeControl.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-            typingModeControl.widthAnchor.constraint(equalToConstant: 168),
+            typingModeControl.widthAnchor.constraint(equalToConstant: 224),
             typingModeControl.heightAnchor.constraint(equalToConstant: 28),
 
             headerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 38),
@@ -433,11 +444,7 @@ final class KeyboardViewController: UIInputViewController {
             headerStack.heightAnchor.constraint(equalToConstant: 34),
             headerStack.trailingAnchor.constraint(lessThanOrEqualTo: settingsButton.leadingAnchor, constant: -6),
 
-            readButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-            readButton.centerYAnchor.constraint(equalTo: headerStack.centerYAnchor),
-            readButton.heightAnchor.constraint(equalToConstant: 32),
-
-            dismissButton.trailingAnchor.constraint(equalTo: readButton.leadingAnchor, constant: -6),
+            dismissButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
             dismissButton.centerYAnchor.constraint(equalTo: headerStack.centerYAnchor),
             dismissButton.widthAnchor.constraint(equalToConstant: 30),
             dismissButton.heightAnchor.constraint(equalToConstant: 32),
@@ -509,7 +516,12 @@ final class KeyboardViewController: UIInputViewController {
             typingView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 4),
             typingView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
             typingView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
-            typingView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4)
+            typingView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+
+            boardView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 4),
+            boardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
+            boardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
+            boardView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4)
         ])
 
         configureSettingsView()
@@ -518,12 +530,12 @@ final class KeyboardViewController: UIInputViewController {
         copyButton.isHidden = true
         updateActionButtons()
         updateGlobeVisibility()
-        updateTypingMode()
+        updateKeyboardPane()
         feedback.prepare()
     }
 
     private var titleText: String {
-        "万亿 · 高情商回复"
+        "只愿 · 高情商回复"
     }
 
     private func configureReadButton() {
@@ -551,7 +563,7 @@ final class KeyboardViewController: UIInputViewController {
 
         let titleLabel = UILabel()
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "万亿设置"
+        titleLabel.text = "只愿设置"
         titleLabel.font = .systemFont(ofSize: 16, weight: .bold)
         titleLabel.textColor = .label
 
@@ -858,7 +870,14 @@ final class KeyboardViewController: UIInputViewController {
         aiEnabled = defaults.object(forKey: aiEnabledDefaultsKey) as? Bool ?? true
         aiKey = defaults.string(forKey: aiKeyDefaultsKey) ?? ""
         deepSeekKey = defaults.string(forKey: deepSeekKeyDefaultsKey) ?? ""
-        isTypingMode = defaults.object(forKey: typingModeDefaultsKey) as? Bool ?? true
+        if let savedPane = defaults.string(forKey: keyboardPaneDefaultsKey),
+           let pane = KeyboardPane(rawValue: Int(savedPane) ?? -1) {
+            keyboardPane = pane
+        } else if let wasTyping = defaults.object(forKey: typingModeDefaultsKey) as? Bool {
+            keyboardPane = wasTyping ? .typing : .reply
+        } else {
+            keyboardPane = .typing
+        }
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -913,39 +932,170 @@ final class KeyboardViewController: UIInputViewController {
         globeButton.isHidden = !needsInputModeSwitchKey
     }
 
-    private func typingModeChanged() {
-        let wantsTyping = typingModeControl.selectedSegmentIndex == 0
-        guard wantsTyping != isTypingMode else {
+    private func keyboardPaneChanged() {
+        guard
+            let newPane = KeyboardPane(rawValue: typingModeControl.selectedSegmentIndex),
+            newPane != keyboardPane
+        else {
             return
         }
-        if !wantsTyping {
+        if keyboardPane == .typing {
             commitPinyinCompositionIfNeeded()
         }
-        isTypingMode = wantsTyping
-        UserDefaults.standard.set(isTypingMode, forKey: typingModeDefaultsKey)
-        updateTypingMode()
+        keyboardPane = newPane
+        UserDefaults.standard.set(String(newPane.rawValue), forKey: keyboardPaneDefaultsKey)
+        updateKeyboardPane()
         feedback.impactOccurred()
     }
 
-    private func updateTypingMode() {
-        typingModeControl.selectedSegmentIndex = isTypingMode ? 0 : 1
-        typingView.isHidden = !isTypingMode
-        readButton.isHidden = isTypingMode
-        sourceLabel.isHidden = isTypingMode
-        modeControl.isHidden = isTypingMode
-        cardView.isHidden = isTypingMode
-        bottomStack.isHidden = isTypingMode
-        inputControlsStack.isHidden = isTypingMode
+    private func updateKeyboardPane() {
+        typingModeControl.selectedSegmentIndex = keyboardPane.rawValue
+        typingView.isHidden = keyboardPane != .typing
+        boardView.isHidden = keyboardPane == .typing
 
-        if isTypingMode {
+        readButton.isHidden = true
+        sourceLabel.isHidden = true
+        modeControl.isHidden = true
+        cardView.isHidden = true
+        bottomStack.isHidden = true
+        inputControlsStack.isHidden = true
+
+        switch keyboardPane {
+        case .typing:
             syncPinyinMode()
-        } else {
+        case .reply, .polish:
             if lastPinyinState != nil {
                 _ = pinyinBridge.reset()
             }
             lastPinyinState = nil
             typingView.clearCandidates()
+            let context: ReplyBoardContext = keyboardPane == .polish ? .polish : .reply
+            if boardRequestContext != context {
+                boardRequestContext = context
+                boardView.setContext(context)
+                sourceText = ""
+                replies = []
+                cancelAIRequest()
+                loadingIndicator.stopAnimating()
+                boardStyleKey = "gaoqing"
+                lastInsertedBoardReply = nil
+            }
+            boardView.setSource(sourceText)
         }
+    }
+
+    private var boardContextForCurrentPane: ReplyBoardContext? {
+        switch keyboardPane {
+        case .reply: return .reply
+        case .polish: return .polish
+        case .typing: return nil
+        }
+    }
+
+    private var currentBoardStyle: ReplyBoardStyle {
+        ReplyBoardStyle.all.first(where: { $0.key == boardStyleKey }) ?? ReplyBoardStyle.all[0]
+    }
+
+    @discardableResult
+    private func loadBoardSourceFromClipboard(showError: Bool = true) -> Bool {
+        guard
+            let raw = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else {
+            if showError {
+                boardView.showToast("没读到文字。请先复制对方的话，再点这里粘贴。")
+            }
+            return false
+        }
+        cancelAIRequest()
+        sourceText = String(raw.prefix(1000))
+        replies = []
+        aiFailureDiagnostic = nil
+        lastInsertedBoardReply = nil
+        batchPage = 0
+        replyIndex = 0
+        tripleIndex = 0
+        boardView.setSource(sourceText)
+        boardView.showStyles(keepSource: true)
+        boardView.setSelectedStyleKey(boardStyleKey)
+        feedback.impactOccurred()
+        return true
+    }
+
+    private func clearBoard() {
+        cancelAIRequest()
+        loadingIndicator.stopAnimating()
+        removeLastInsertedBoardReplyIfPresent()
+        sourceText = ""
+        replies = []
+        aiFailureDiagnostic = nil
+        lastInsertedBoardReply = nil
+        boardStyleKey = "gaoqing"
+        boardView.setSource("")
+        boardView.setSelectedStyleKey(nil)
+        boardView.showStyles(keepSource: false)
+        boardView.showToast("已清空")
+    }
+
+    private func recognizeClipboardScreenshotForBoard() {
+        guard let image = UIPasteboard.general.image else {
+            boardView.showToast("剪贴板里没有截图，先把聊天截图复制下来")
+            return
+        }
+        boardView.showToast("正在识别截图…")
+        ScreenshotOCR.extractLatestIncomingMessage(from: image) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let text):
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    self.boardView.showToast("截图里没认出文字")
+                    return
+                }
+                self.cancelAIRequest()
+                self.sourceText = String(trimmed.prefix(1000))
+                self.replies = []
+                self.aiFailureDiagnostic = nil
+                self.lastInsertedBoardReply = nil
+                self.batchPage = 0
+                self.replyIndex = 0
+                self.tripleIndex = 0
+                self.boardView.setSource(self.sourceText)
+                self.boardView.showStyles(keepSource: true)
+                self.boardView.setSelectedStyleKey(self.boardStyleKey)
+                self.boardView.showToast("已识别截图，选个风格生成")
+            case .failure(let error):
+                self.boardView.showToast(error.localizedDescription)
+            }
+        }
+    }
+
+    private func removeLastInsertedBoardReplyIfPresent() {
+        guard
+            let last = lastInsertedBoardReply,
+            !last.isEmpty,
+            let before = textDocumentProxy.documentContextBeforeInput,
+            before.hasSuffix(last)
+        else {
+            return
+        }
+        for _ in last {
+            textDocumentProxy.deleteBackward()
+        }
+        lastInsertedBoardReply = nil
+    }
+
+    private func insertBoardReply(at index: Int) {
+        guard replies.indices.contains(index) else {
+            return
+        }
+        let text = replies[index].text
+        removeLastInsertedBoardReplyIfPresent()
+        textDocumentProxy.insertText(text)
+        lastInsertedBoardReply = text
+        rememberUsed(text)
+        boardView.setSelectedReplyIndex(index)
+        feedback.impactOccurred()
     }
 
     private func syncPinyinMode() {
@@ -1074,6 +1224,10 @@ final class KeyboardViewController: UIInputViewController {
         replyLabel.attributedText = styledText(message)
         pageLabel.text = "0/0"
         updateActionButtons()
+        if keyboardPane != .typing {
+            boardView.showToast(message)
+            boardView.showStyles(keepSource: true)
+        }
     }
 
     private func currentModeKey() -> String {
@@ -1119,10 +1273,18 @@ final class KeyboardViewController: UIInputViewController {
 
     private func generateReplies(extraAvoid: [String] = []) {
         guard !sourceText.isEmpty else {
+            if keyboardPane != .typing {
+                boardView.showToast("先粘贴或截图识别对方的话")
+            }
             return
         }
         aiFailureDiagnostic = nil
         cancelAIRequest()
+        if keyboardPane != .typing {
+            boardRequestContext = keyboardPane == .polish ? .polish : .reply
+            boardView.setSource(sourceText)
+            boardView.showLoading(source: sourceText, style: currentBoardStyle)
+        }
         if aiEnabled {
             generateWithAI(extraAvoid: extraAvoid)
             return
@@ -1132,6 +1294,10 @@ final class KeyboardViewController: UIInputViewController {
 
     private func generateLocalReplies(note: String? = nil) {
         loadingIndicator.stopAnimating()
+        if keyboardPane == .polish {
+            generateLocalPolishReplies(note: note)
+            return
+        }
         guard engine.isAvailable else {
             showMessage("本地回复库没有加载成功，请重新安装一次。", title: "生成失败")
             return
@@ -1157,6 +1323,42 @@ final class KeyboardViewController: UIInputViewController {
             analysisLabel.text = payload.analysis
         }
         renderCurrentReply()
+        renderBoardResultsIfNeeded()
+    }
+
+    private func generateLocalPolishReplies(note: String? = nil) {
+        let text = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            return
+        }
+        let variants = [
+            "我想认真跟你说：\(text)",
+            "其实我一直想说：\(text)",
+            "有句话想跟你说：\(text)",
+            "我直说吧：\(text)",
+            "想让你知道：\(text)",
+            "和你说个心里话：\(text)"
+        ]
+        replies = variants.map { variant in
+            ReplyOption(tag: "本地", text: variant, messages: [variant])
+        }
+        replyIndex = 0
+        tripleIndex = 0
+        insertResetWorkItem?.cancel()
+        copyResetWorkItem?.cancel()
+        analysisLabel.text = note ?? "本地通用润色"
+        renderCurrentReply()
+        renderBoardResultsIfNeeded()
+    }
+
+    private func renderBoardResultsIfNeeded() {
+        boardView.setSource(sourceText)
+        boardView.showResults(
+            source: sourceText,
+            style: currentBoardStyle,
+            replies: replies,
+            diagnostic: aiFailureDiagnostic
+        )
     }
 
     private func cancelAIRequest() {
@@ -1382,9 +1584,17 @@ final class KeyboardViewController: UIInputViewController {
         aiFailureDiagnostic = aiFailures.isEmpty ? "未知原因" : aiFailures.joined(separator: "；")
         generateLocalReplies()
         analysisLabel.text = "AI 失败，先用本地"
+        renderBoardResultsIfNeeded()
     }
 
     private func buildAIMessages(extraAvoid: [String]) -> [[String: String]] {
+        if keyboardPane == .polish {
+            return buildBoardPolishAIMessages(extraAvoid: extraAvoid)
+        }
+        if keyboardPane != .typing {
+            return buildBoardReplyAIMessages(extraAvoid: extraAvoid)
+        }
+
         let modeIndex = min(max(modeControl.selectedSegmentIndex, 0), modeLabels.count - 1)
         let modeLabel = modeLabels[modeIndex]
         let modeNote: String
@@ -1474,6 +1684,115 @@ final class KeyboardViewController: UIInputViewController {
         候选数量：\(settingsCount)
         她说：\(sourceText)
         最近已经用过、不要重复的回复：
+        \(avoidText)
+        """
+
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": user]
+        ]
+    }
+
+    private func boardAvoidText(_ extraAvoid: [String]) -> String {
+        var seen = Set<String>()
+        let avoid = (extraAvoid + recentReplies).filter { text in
+            !text.isEmpty && seen.insert(text).inserted
+        }.prefix(20)
+        return avoid.isEmpty ? "无" : avoid.joined(separator: "\n")
+    }
+
+    private func boardModeNote() -> String {
+        switch currentModeKey() {
+        case "love": return "恋爱中：可以亲密、直接、有安全感。"
+        case "friend": return "朋友：自然、有支持感，不要暧昧越界。"
+        case "soothe": return "哄人/冲突：先接住情绪，认错或安慰，不说教。"
+        default: return "暧昧期：留有余地，可以轻微试探，不要过度亲密。"
+        }
+    }
+
+    private func boardLengthLabel() -> String {
+        let index = min(max(lengthKeys.firstIndex(of: settingsLength) ?? 1, 0), lengthLabels.count - 1)
+        return lengthLabels[index]
+    }
+
+    private func boardPersonalityText() -> String {
+        let label = optionLabel(settingsPersonality, options: personalityOptions)
+        let note: String
+        switch settingsPersonality {
+        case "sensitive": note = "敏感细腻：语气柔软，少催促，不用命令句。"
+        case "slow": note = "理性慢热：尊重节奏，不逼她立刻回应。"
+        case "lively": note = "活泼直率：可以俏皮一点，但也别贫嘴。"
+        case "direct": note = "直来直往：直接说清楚，少兜圈子。"
+        case "independent": note = "独立有主见：不要用“乖”“听话”这类哄小孩的说法，不要替她做决定。"
+        case "clingy": note = "爱撒娇：可以更黏、更宠一点，但要有分寸。"
+        case "tough": note = "嘴硬心软：顺着她的反话，耐心哄，不拆穿。"
+        default: note = "先按自然高情商来。"
+        }
+        return "\(label)。\(note)"
+    }
+
+    private func buildBoardReplyAIMessages(extraAvoid: [String]) -> [[String: String]] {
+        let style = currentBoardStyle
+        let styleText = "\(style.emoji) \(style.title)。\(style.prompt)"
+        let emojiNote = settingsEmoji ? "可以使用少量表情（最多 1 个）" : "不要使用表情符号"
+        let avoidText = boardAvoidText(extraAvoid)
+        let system = """
+        你是中文聊天回复助手，帮用户回复对方刚发来的话。
+        你必须真正理解对方这句话的具体意思，先回应她说的内容，再给情绪价值；不能输出万能模板，不能只回“我在/我懂/慢慢说”。
+        当前用户指定了明确的回复风格，必须明显体现这个风格；可以按风格夸张、幽默、毒舌或甜，但不要低俗、侮辱、歧视、违法，也不要编造用户没说过的事实。
+        如果对方只是说“行/好/可以”，理解为她在答应或确认，回复要顺着落实约定，不要追问她为什么答应。
+        回复里不要复述她的原话，不要加序号，不要写“回复：”之类的前缀。
+        输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
+        {"analysis":"一句很短的分析","replies":[{"tag":"接住","text":"完整回复","messages":["要发送的文本"]}]}
+        规则：
+        - 必须返回 \(settingsCount) 条候选，每条角度不同。
+        - 每条 tag 用 2-4 个字，不要都用一个 tag。
+        - 如果长度是“三连发”，每条候选的 messages 返回 2-3 条短消息，text 为这些消息的拼接；其他长度 messages 只有一条。
+        - 不要重复 avoid 中的句子。
+        """
+
+        let user = """
+        关系阶段：\(modeLabels[min(max(modeControl.selectedSegmentIndex, 0), modeLabels.count - 1)])。\(boardModeNote())
+        回复风格：\(styleText)
+        长度：\(boardLengthLabel())
+        她的性格：\(boardPersonalityText())
+        表情：\(emojiNote)
+        候选数量：\(settingsCount)
+        她说：\(sourceText)
+        最近已经用过、不要重复的回复：
+        \(avoidText)
+        """
+
+        return [
+            ["role": "system", "content": system],
+            ["role": "user", "content": user]
+        ]
+    }
+
+    private func buildBoardPolishAIMessages(extraAvoid: [String]) -> [[String: String]] {
+        let style = currentBoardStyle
+        let styleText = "\(style.emoji) \(style.title)。\(style.prompt)"
+        let emojiNote = settingsEmoji ? "可以使用少量表情（最多 1 个）" : "不要使用表情符号"
+        let avoidText = boardAvoidText(extraAvoid)
+        let system = """
+        你是中文聊天表达润色助手。用户会给你一段他自己想说的话，请在不改变原意、事实和立场的前提下，按用户指定的风格改写得更自然、更得体、更有分寸或更有特色。
+        不要编造用户没说过的事实，不要改变核心意思，不要解释，不要写“润色：”之类的前缀。
+        输出必须是严格合法的 JSON，不要 markdown，不要解释。格式：
+        {"analysis":"一句很短的分析","replies":[{"tag":"润色","text":"改写后的表达","messages":["要发送的文本"]}]}
+        规则：
+        - 必须返回 \(settingsCount) 条候选，每条措辞不同。
+        - 每条 tag 用 2-4 个字。
+        - 如果长度是“三连发”，每条候选的 messages 返回 2-3 条短消息，text 为这些消息的拼接；其他长度 messages 只有一条。
+        - 不要重复 avoid 中的句子。
+        """
+
+        let user = """
+        润色风格：\(styleText)
+        长度：\(boardLengthLabel())
+        表情：\(emojiNote)
+        候选数量：\(settingsCount)
+        用户原话：\(sourceText)
+        不要重复的旧表达：
         \(avoidText)
         """
 
@@ -1585,6 +1904,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         analysisLabel.text = prefix + result.analysis
         renderCurrentReply()
+        renderBoardResultsIfNeeded()
     }
 
     private func renderCurrentReply() {
@@ -1639,7 +1959,7 @@ final class KeyboardViewController: UIInputViewController {
             !raw.isEmpty
         else {
             showMessage(
-            "没读到文字。请确认已经复制她的话，并打开 设置 → 键盘 → 万亿输入法 → 允许完全访问。",
+            "没读到文字。请确认已经复制她的话，并打开 设置 → 键盘 → 只愿 → 允许完全访问。",
                 title: "读取失败"
             )
             return
@@ -1664,7 +1984,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func settingsDoneTapped() {
         settingsView.isHidden = true
-        guard !isTypingMode, !sourceText.isEmpty else {
+        guard keyboardPane != .typing, !sourceText.isEmpty else {
             return
         }
         batchPage = 0
@@ -2058,6 +2378,12 @@ extension KeyboardViewController: TypingKeyboardViewDelegate {
         sendTapped()
     }
 
+    func typingKeyboardViewDidInsertNewline(_ view: TypingKeyboardView) {
+        commitPinyinCompositionIfNeeded()
+        textDocumentProxy.insertText("\n")
+        feedback.impactOccurred()
+    }
+
     func typingKeyboardView(_ view: TypingKeyboardView, didSelectCandidateAt index: Int) {
         guard view.mode == .pinyin26 || view.mode == .pinyin9,
               pinyinBridge.isAvailable,
@@ -2075,6 +2401,73 @@ extension KeyboardViewController: TypingKeyboardViewDelegate {
             return
         }
         handlePinyinAction(action)
+        feedback.impactOccurred()
+    }
+}
+
+extension KeyboardViewController: ReplyBoardViewDelegate {
+    func replyBoardViewDidRequestPaste(_ view: ReplyBoardView) {
+        _ = loadBoardSourceFromClipboard()
+    }
+
+    func replyBoardViewDidRequestScreenshot(_ view: ReplyBoardView) {
+        recognizeClipboardScreenshotForBoard()
+    }
+
+    func replyBoardView(_ view: ReplyBoardView, didSelectStyle style: ReplyBoardStyle) {
+        boardStyleKey = style.key
+        view.setSelectedStyleKey(style.key)
+        if sourceText.isEmpty {
+            guard loadBoardSourceFromClipboard() else {
+                return
+            }
+        }
+        batchPage = 0
+        replyIndex = 0
+        tripleIndex = 0
+        insertResetWorkItem?.cancel()
+        generateReplies()
+    }
+
+    func replyBoardViewDidRequestRefresh(_ view: ReplyBoardView) {
+        guard !sourceText.isEmpty else {
+            view.showToast("先粘贴或截图识别对方的话")
+            return
+        }
+        batchPage = (batchPage + 1) % 6
+        replyIndex = 0
+        tripleIndex = 0
+        insertResetWorkItem?.cancel()
+        generateReplies(extraAvoid: replies.map { $0.text })
+    }
+
+    func replyBoardView(_ view: ReplyBoardView, didSelectReplyAt index: Int) {
+        insertBoardReply(at: index)
+    }
+
+    func replyBoardViewDidRequestBack(_ view: ReplyBoardView) {
+        view.showStyles(keepSource: true)
+        view.setSelectedStyleKey(boardStyleKey)
+    }
+
+    func replyBoardViewDidRequestClear(_ view: ReplyBoardView) {
+        clearBoard()
+    }
+
+    func replyBoardViewDidRequestSend(_ view: ReplyBoardView) {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let selected = textDocumentProxy.selectedText ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        guard !(before + selected + after).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            view.showToast("输入框里还没有文字")
+            return
+        }
+        sendTapped()
+    }
+
+    func replyBoardViewDidRequestBackspace(_ view: ReplyBoardView) {
+        textDocumentProxy.deleteBackward()
+        lastInsertedBoardReply = nil
         feedback.impactOccurred()
     }
 }
