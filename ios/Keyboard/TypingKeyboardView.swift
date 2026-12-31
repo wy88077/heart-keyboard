@@ -41,8 +41,7 @@ final class TypingKeyboardView: UIView {
         shifted
     }
 
-    private let brandColor: UIColor
-    private let modeControl = UISegmentedControl(items: ["26键", "9键", "英", "123", "😀"])
+    private var skin: KeyboardSkin
     private let candidateBar = UIView()
     private let preeditLabel = UILabel()
     private let candidateStack = UIStackView()
@@ -64,8 +63,8 @@ final class TypingKeyboardView: UIView {
         "👍", "👏", "🙏", "💪", "❤️", "💕", "✨", "🎉"
     ]
 
-    init(brandColor: UIColor) {
-        self.brandColor = brandColor
+    init(skin: KeyboardSkin) {
+        self.skin = skin
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         configureView()
@@ -80,7 +79,6 @@ final class TypingKeyboardView: UIView {
 
     func setMode(_ mode: TypingMode) {
         self.mode = mode
-        modeControl.selectedSegmentIndex = mode.rawValue
         shifted = false
         clearCandidates()
         rebuildKeyboard()
@@ -107,7 +105,6 @@ final class TypingKeyboardView: UIView {
             return
         }
         mode = newMode
-        modeControl.selectedSegmentIndex = newMode.rawValue
         shifted = false
         clearCandidates()
         rebuildKeyboard()
@@ -118,39 +115,29 @@ final class TypingKeyboardView: UIView {
         switchMode(to: newMode)
     }
 
-    func setModeBarHidden(_ hidden: Bool) {
-        modeControl.isHidden = hidden
+    func applySkin(_ newSkin: KeyboardSkin) {
+        skin = newSkin
+        applySkinColors()
+        rebuildKeyboard()
+        refreshCandidateBar()
+    }
+
+    private func applySkinColors() {
+        backgroundColor = skin.background
+        preeditLabel.textColor = skin.secondaryText
+        previousPageButton.tintColor = skin.accent
+        nextPageButton.tintColor = skin.accent
     }
 
     private func configureView() {
-        backgroundColor = .clear
-
-        modeControl.translatesAutoresizingMaskIntoConstraints = false
-        modeControl.selectedSegmentIndex = mode.rawValue
-        modeControl.selectedSegmentTintColor = brandColor
-        modeControl.backgroundColor = .tertiarySystemFill
-        modeControl.apportionsSegmentWidthsByContent = true
-        modeControl.setTitleTextAttributes([
-            .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: UIColor.systemBackground
-        ], for: .selected)
-        modeControl.setTitleTextAttributes([
-            .font: UIFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: UIColor.label
-        ], for: .normal)
-        modeControl.accessibilityLabel = "输入方式"
-        modeControl.addAction(UIAction { [weak self] _ in
-            guard let self = self else { return }
-            let raw = self.modeControl.selectedSegmentIndex
-            self.switchMode(to: TypingMode(rawValue: raw) ?? .pinyin26)
-        }, for: .valueChanged)
+        backgroundColor = skin.background
 
         candidateBar.translatesAutoresizingMaskIntoConstraints = false
         candidateBar.backgroundColor = .clear
 
         preeditLabel.translatesAutoresizingMaskIntoConstraints = false
         preeditLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
-        preeditLabel.textColor = .secondaryLabel
+        preeditLabel.textColor = skin.secondaryText
         preeditLabel.lineBreakMode = .byTruncatingTail
         preeditLabel.numberOfLines = 1
         preeditLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -163,7 +150,7 @@ final class TypingKeyboardView: UIView {
 
         previousPageButton.translatesAutoresizingMaskIntoConstraints = false
         previousPageButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-        previousPageButton.tintColor = brandColor
+        previousPageButton.tintColor = skin.accent
         previousPageButton.accessibilityLabel = "上一页候选"
         previousPageButton.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
@@ -172,7 +159,7 @@ final class TypingKeyboardView: UIView {
 
         nextPageButton.translatesAutoresizingMaskIntoConstraints = false
         nextPageButton.setImage(UIImage(systemName: "chevron.right"), for: .normal)
-        nextPageButton.tintColor = brandColor
+        nextPageButton.tintColor = skin.accent
         nextPageButton.accessibilityLabel = "下一页候选"
         nextPageButton.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
@@ -201,7 +188,6 @@ final class TypingKeyboardView: UIView {
         contentStack.axis = .vertical
         contentStack.alignment = .fill
         contentStack.spacing = 6
-        contentStack.addArrangedSubview(modeControl)
         contentStack.addArrangedSubview(candidateBar)
         contentStack.addArrangedSubview(rowsStack)
         contentStack.addArrangedSubview(nineKeyContainer)
@@ -217,7 +203,6 @@ final class TypingKeyboardView: UIView {
             contentStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            modeControl.heightAnchor.constraint(equalToConstant: 30),
             candidateBar.heightAnchor.constraint(equalToConstant: 38),
 
             preeditWidthConstraint,
@@ -510,14 +495,14 @@ final class TypingKeyboardView: UIView {
         button.titleLabel?.lineBreakMode = .byTruncatingTail
         button.titleLabel?.adjustsFontSizeToFitWidth = true
         button.titleLabel?.minimumScaleFactor = 0.65
-        button.setTitleColor(style == .send ? .systemBackground : .label, for: .normal)
+        button.setTitleColor(style == .send ? skin.accentText : skin.text, for: .normal)
         switch style {
         case .letter:
-            button.backgroundColor = .secondarySystemFill
+            button.backgroundColor = skin.keyBackground
         case .control:
-            button.backgroundColor = .tertiarySystemFill
+            button.backgroundColor = skin.controlBackground
         case .send:
-            button.backgroundColor = brandColor
+            button.backgroundColor = skin.accent
         }
         button.layer.cornerRadius = 7
         button.layer.cornerCurve = .continuous
@@ -527,7 +512,7 @@ final class TypingKeyboardView: UIView {
             badgeLabel.translatesAutoresizingMaskIntoConstraints = false
             badgeLabel.text = badge
             badgeLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
-            badgeLabel.textColor = .secondaryLabel
+            badgeLabel.textColor = skin.secondaryText
             badgeLabel.isUserInteractionEnabled = false
             button.addSubview(badgeLabel)
             NSLayoutConstraint.activate([
@@ -586,7 +571,7 @@ final class TypingKeyboardView: UIView {
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.titleLabel?.minimumScaleFactor = 0.7
-            button.setTitleColor(index == 0 ? brandColor : .label, for: .normal)
+            button.setTitleColor(index == 0 ? skin.accent : skin.text, for: .normal)
             button.accessibilityLabel = "候选 \(candidate)"
             button.addAction(UIAction { [weak self] _ in
                 guard let self = self else { return }

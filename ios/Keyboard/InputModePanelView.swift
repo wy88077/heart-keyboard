@@ -5,7 +5,7 @@ protocol InputModePanelViewDelegate: AnyObject {
     func inputModePanelDidRequestSettings(_ view: InputModePanelView)
     func inputModePanel(_ view: InputModePanelView, didSelectMode mode: TypingMode)
     func inputModePanel(_ view: InputModePanelView, didChangeKeyboardHeight height: CGFloat)
-    func inputModePanel(_ view: InputModePanelView, didChangeHideModeBar hidden: Bool)
+    func inputModePanel(_ view: InputModePanelView, didSelectSkin skin: KeyboardSkin)
 }
 
 final class InputModePanelView: UIView {
@@ -22,15 +22,15 @@ final class InputModePanelView: UIView {
     private let modeRowsStack = UIStackView()
     private let heightValueLabel = UILabel()
     private let heightSlider = UISlider()
-    private let hideModeBarSwitch = UISwitch()
     private let hintLabel = UILabel()
 
     private var tabButtons: [UIButton] = []
     private var tabUnderlines: [UIView] = []
     private var modeTiles: [ModeTileControl] = []
+    private var skinTiles: [SkinTileControl] = []
     private var currentMode: TypingMode = .pinyin9
     private var currentHeight: CGFloat = 366
-    private var hideModeBar = false
+    private var currentSkinKey = KeyboardSkin.mono.key
 
     private let modes: [(mode: TypingMode, icon: String, title: String)] = [
         (.pinyin9, "9", "中文9键"),
@@ -53,15 +53,15 @@ final class InputModePanelView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func present(mode: TypingMode, height: CGFloat, hideModeBar: Bool) {
+    func present(mode: TypingMode, height: CGFloat, skinKey: String) {
         currentMode = mode
         currentHeight = height
-        self.hideModeBar = hideModeBar
+        currentSkinKey = skinKey
         heightSlider.value = Float(height)
         heightValueLabel.text = "\(Int(height.rounded()))"
-        hideModeBarSwitch.isOn = hideModeBar
         selectTab(0)
         updateModeSelection()
+        updateSkinSelection()
     }
 
     private func configureView() {
@@ -266,32 +266,12 @@ final class InputModePanelView: UIView {
 
         let heightHint = UILabel()
         heightHint.translatesAutoresizingMaskIntoConstraints = false
-        heightHint.text = "拖动滑块，键盘高度会实时变化，下次打开会记住。"
+        heightHint.text = "拖动滑块，或按住键盘顶部的 ↕ 图标上下拖动；下次打开会记住。"
         heightHint.font = .systemFont(ofSize: 11.5, weight: .regular)
         heightHint.textColor = .secondaryLabel
         heightHint.numberOfLines = 2
 
-        let hideLabel = UILabel()
-        hideLabel.translatesAutoresizingMaskIntoConstraints = false
-        hideLabel.text = "隐藏顶部输入方式栏"
-        hideLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        hideLabel.textColor = .label
-
-        hideModeBarSwitch.translatesAutoresizingMaskIntoConstraints = false
-        hideModeBarSwitch.onTintColor = .label
-        hideModeBarSwitch.addAction(UIAction { [weak self] _ in
-            guard let self = self else { return }
-            self.hideModeBar = self.hideModeBarSwitch.isOn
-            self.delegate?.inputModePanel(self, didChangeHideModeBar: self.hideModeBarSwitch.isOn)
-        }, for: .valueChanged)
-
-        let hideRow = UIStackView(arrangedSubviews: [hideLabel, hideModeBarSwitch])
-        hideRow.translatesAutoresizingMaskIntoConstraints = false
-        hideRow.axis = .horizontal
-        hideRow.alignment = .center
-        hideRow.spacing = 8
-
-        let stack = UIStackView(arrangedSubviews: [sizeTitleRow, heightSlider, heightHint, hideRow])
+        let stack = UIStackView(arrangedSubviews: [sizeTitleRow, heightSlider, heightHint])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .vertical
         stack.alignment = .fill
@@ -303,59 +283,65 @@ final class InputModePanelView: UIView {
             stack.leadingAnchor.constraint(equalTo: keyboardModePage.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: keyboardModePage.trailingAnchor),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: keyboardModePage.bottomAnchor),
-            heightSlider.heightAnchor.constraint(equalToConstant: 28),
-            hideRow.heightAnchor.constraint(equalToConstant: 34)
+            heightSlider.heightAnchor.constraint(equalToConstant: 28)
         ])
     }
 
     private func configureThemePage() {
-        let titleLabel = UILabel()
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "只愿 · 黑白"
-        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        titleLabel.textColor = .label
+        let grid = UIStackView()
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        grid.axis = .vertical
+        grid.alignment = .fill
+        grid.spacing = 6
+        themePage.addSubview(grid)
 
-        let description = UILabel()
-        description.translatesAutoresizingMaskIntoConstraints = false
-        description.text = "键盘、面板和桌面图标统一使用黑白配色，不使用粉色。"
-        description.font = .systemFont(ofSize: 12.5, weight: .regular)
-        description.textColor = .secondaryLabel
-        description.numberOfLines = 0
-
-        let swatches = UIStackView()
-        swatches.translatesAutoresizingMaskIntoConstraints = false
-        swatches.axis = .horizontal
-        swatches.spacing = 8
-        for color in [UIColor.black, UIColor.white] {
-            let swatch = UIView()
-            swatch.translatesAutoresizingMaskIntoConstraints = false
-            swatch.backgroundColor = color
-            swatch.layer.cornerRadius = 18
-            swatch.layer.borderWidth = 1
-            swatch.layer.borderColor = UIColor.label.withAlphaComponent(0.25).cgColor
-            swatch.widthAnchor.constraint(equalToConstant: 36).isActive = true
-            swatch.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            swatches.addArrangedSubview(swatch)
+        let columns = 2
+        let rowCount = (KeyboardSkin.all.count + columns - 1) / columns
+        for rowIndex in 0..<rowCount {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.alignment = .fill
+            row.distribution = .fillEqually
+            row.spacing = 6
+            for column in 0..<columns {
+                let index = rowIndex * columns + column
+                if index < KeyboardSkin.all.count {
+                    let skin = KeyboardSkin.all[index]
+                    let tile = SkinTileControl(skin: skin)
+                    tile.translatesAutoresizingMaskIntoConstraints = false
+                    tile.heightAnchor.constraint(equalToConstant: 42).isActive = true
+                    tile.accessibilityIdentifier = "skin-\(skin.key)"
+                    tile.addAction(UIAction { [weak self] _ in
+                        guard let self = self else { return }
+                        self.currentSkinKey = skin.key
+                        self.updateSkinSelection()
+                        self.delegate?.inputModePanel(self, didSelectSkin: skin)
+                    }, for: .touchUpInside)
+                    skinTiles.append(tile)
+                    row.addArrangedSubview(tile)
+                } else {
+                    row.addArrangedSubview(UIView())
+                }
+            }
+            grid.addArrangedSubview(row)
         }
 
-        let currentLabel = UILabel()
-        currentLabel.translatesAutoresizingMaskIntoConstraints = false
-        currentLabel.text = "当前主题 · 已启用"
-        currentLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
-        currentLabel.textColor = .secondaryLabel
-
-        let stack = UIStackView(arrangedSubviews: [titleLabel, description, swatches, currentLabel])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        themePage.addSubview(stack)
+        let skinHint = UILabel()
+        skinHint.translatesAutoresizingMaskIntoConstraints = false
+        skinHint.text = "点一下即可应用，下次打开会记住。"
+        skinHint.font = .systemFont(ofSize: 11.5, weight: .regular)
+        skinHint.textColor = .secondaryLabel
+        themePage.addSubview(skinHint)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: themePage.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: themePage.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: themePage.trailingAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: themePage.bottomAnchor)
+            grid.topAnchor.constraint(equalTo: themePage.topAnchor),
+            grid.leadingAnchor.constraint(equalTo: themePage.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: themePage.trailingAnchor),
+
+            skinHint.topAnchor.constraint(equalTo: grid.bottomAnchor, constant: 8),
+            skinHint.leadingAnchor.constraint(equalTo: themePage.leadingAnchor),
+            skinHint.trailingAnchor.constraint(equalTo: themePage.trailingAnchor),
+            skinHint.bottomAnchor.constraint(lessThanOrEqualTo: themePage.bottomAnchor)
         ])
     }
 
@@ -375,6 +361,12 @@ final class InputModePanelView: UIView {
     private func updateModeSelection() {
         for tile in modeTiles {
             tile.isPicked = tile.accessibilityIdentifier == "mode-\(currentMode.rawValue)"
+        }
+    }
+
+    private func updateSkinSelection() {
+        for tile in skinTiles {
+            tile.isPicked = tile.accessibilityIdentifier == "skin-\(currentSkinKey)"
         }
     }
 }
@@ -438,6 +430,72 @@ private final class ModeTileControl: UIControl {
             titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
             titleLabel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class SkinTileControl: UIControl {
+    private let nameLabel = UILabel()
+    private let swatchStack = UIStackView()
+    let skinKey: String
+
+    var isPicked = false {
+        didSet {
+            layer.borderWidth = isPicked ? 1.6 : 1
+            layer.borderColor = (isPicked ? UIColor.label : UIColor.separator).cgColor
+            backgroundColor = isPicked ? .tertiarySystemFill : .clear
+            nameLabel.font = .systemFont(ofSize: 12.5, weight: isPicked ? .semibold : .regular)
+        }
+    }
+
+    init(skin: KeyboardSkin) {
+        skinKey = skin.key
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        accessibilityLabel = "键盘皮肤 \(skin.name)"
+        layer.cornerRadius = 10
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1
+        layer.borderColor = UIColor.separator.cgColor
+
+        swatchStack.translatesAutoresizingMaskIntoConstraints = false
+        swatchStack.axis = .horizontal
+        swatchStack.spacing = 3
+        swatchStack.alignment = .center
+        for color in [skin.background, skin.keyBackground, skin.accent] {
+            let swatch = UIView()
+            swatch.translatesAutoresizingMaskIntoConstraints = false
+            swatch.backgroundColor = color
+            swatch.layer.cornerRadius = 6
+            swatch.layer.borderWidth = 0.5
+            swatch.layer.borderColor = UIColor.separator.cgColor
+            swatch.widthAnchor.constraint(equalToConstant: 12).isActive = true
+            swatch.heightAnchor.constraint(equalToConstant: 12).isActive = true
+            swatchStack.addArrangedSubview(swatch)
+        }
+        addSubview(swatchStack)
+
+        nameLabel.translatesAutoresizingMaskIntoConstraints = false
+        nameLabel.text = skin.name
+        nameLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
+        nameLabel.textColor = .label
+        nameLabel.adjustsFontSizeToFitWidth = true
+        nameLabel.minimumScaleFactor = 0.8
+        addSubview(nameLabel)
+
+        NSLayoutConstraint.activate([
+            swatchStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+            swatchStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            swatchStack.heightAnchor.constraint(equalToConstant: 14),
+
+            nameLabel.leadingAnchor.constraint(equalTo: swatchStack.trailingAnchor, constant: 6),
+            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -7),
+            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
 

@@ -45,7 +45,7 @@ final class KeyboardViewController: UIInputViewController {
     private let keyboardPaneDefaultsKey = "heartKeyboardPane"
     private let typingLayoutDefaultsKey = "heartKeyboardTypingLayout"
     private let keyboardHeightDefaultsKey = "heartKeyboardHeight"
-    private let hideTypingModeBarDefaultsKey = "heartKeyboardHideTypingBar"
+    private let keyboardSkinDefaultsKey = "heartKeyboardSkin"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
@@ -83,6 +83,7 @@ final class KeyboardViewController: UIInputViewController {
     private let brandLabel = UILabel()
     private let readButton = UIButton(type: .system)
     private let inputModeButton = UIButton(type: .system)
+    private let resizeButton = UIButton(type: .system)
     private let dismissButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
     private let sourceLabel = UILabel()
@@ -102,7 +103,7 @@ final class KeyboardViewController: UIInputViewController {
     private let sendButton = UIButton(type: .system)
 
     private lazy var typingView: TypingKeyboardView = {
-        let view = TypingKeyboardView(brandColor: brandColor)
+        let view = TypingKeyboardView(skin: keyboardSkin)
         view.delegate = self
         return view
     }()
@@ -162,7 +163,8 @@ final class KeyboardViewController: UIInputViewController {
     private var boardRequestContext: ReplyBoardContext = .reply
     private var typingLayoutMode: TypingMode = .pinyin9
     private var keyboardHeight: CGFloat = 366
-    private var hideTypingModeBar = false
+    private var keyboardSkin: KeyboardSkin = .mono
+    private var resizeStartHeight: CGFloat = 366
     private var contentHeightConstraint: NSLayoutConstraint?
 
     private var insertResetWorkItem: DispatchWorkItem?
@@ -248,6 +250,14 @@ final class KeyboardViewController: UIInputViewController {
         inputModeButton.addAction(UIAction { [weak self] _ in
             self?.inputModePanelTapped()
         }, for: .touchUpInside)
+
+        resizeButton.translatesAutoresizingMaskIntoConstraints = false
+        resizeButton.setImage(UIImage(systemName: "arrow.up.and.down"), for: .normal)
+        resizeButton.tintColor = .label
+        resizeButton.backgroundColor = .tertiarySystemFill
+        resizeButton.layer.cornerRadius = 9
+        resizeButton.accessibilityLabel = "上下拖动调整键盘高度"
+        resizeButton.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleResizePan(_:))))
 
         dismissButton.translatesAutoresizingMaskIntoConstraints = false
         dismissButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
@@ -420,6 +430,7 @@ final class KeyboardViewController: UIInputViewController {
         headerStack.addArrangedSubview(globeButton)
         headerStack.addArrangedSubview(brandLabel)
         headerStack.addArrangedSubview(inputModeButton)
+        headerStack.addArrangedSubview(resizeButton)
 
         typingView.isHidden = true
 
@@ -458,6 +469,8 @@ final class KeyboardViewController: UIInputViewController {
             globeButton.heightAnchor.constraint(equalToConstant: 34),
             inputModeButton.widthAnchor.constraint(equalToConstant: 28),
             inputModeButton.heightAnchor.constraint(equalToConstant: 28),
+            resizeButton.widthAnchor.constraint(equalToConstant: 28),
+            resizeButton.heightAnchor.constraint(equalToConstant: 28),
 
             typingModeControl.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
             typingModeControl.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
@@ -561,7 +574,6 @@ final class KeyboardViewController: UIInputViewController {
         updateActionButtons()
         updateGlobeVisibility()
         typingView.setMode(typingLayoutMode)
-        typingView.setModeBarHidden(hideTypingModeBar)
         updateKeyboardPane()
         feedback.prepare()
     }
@@ -918,7 +930,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let savedHeight = defaults.double(forKey: keyboardHeightDefaultsKey)
         keyboardHeight = savedHeight > 0 ? min(480, max(330, CGFloat(savedHeight))) : 366
-        hideTypingModeBar = defaults.bool(forKey: hideTypingModeBarDefaultsKey)
+        keyboardSkin = KeyboardSkin.skin(for: defaults.string(forKey: keyboardSkinDefaultsKey) ?? KeyboardSkin.mono.key)
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -1045,7 +1057,7 @@ final class KeyboardViewController: UIInputViewController {
         inputModePanelView.present(
             mode: typingView.mode,
             height: keyboardHeight,
-            hideModeBar: hideTypingModeBar
+            skinKey: keyboardSkin.key
         )
         inputModePanelView.isHidden = false
         feedback.impactOccurred()
@@ -1056,19 +1068,33 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func setKeyboardHeight(_ height: CGFloat) {
-        let clamped = min(480, max(330, height.rounded()))
+        applyKeyboardHeight(height.rounded(), persist: true)
+    }
+
+    private func applyKeyboardHeight(_ height: CGFloat, persist: Bool) {
+        let clamped = min(480, max(330, height))
         keyboardHeight = clamped
         contentHeightConstraint?.constant = clamped
-        UserDefaults.standard.set(Double(clamped), forKey: keyboardHeightDefaultsKey)
+        if persist {
+            UserDefaults.standard.set(Double(clamped), forKey: keyboardHeightDefaultsKey)
+        }
         view.setNeedsLayout()
         view.layoutIfNeeded()
     }
 
-    private func setHideTypingModeBar(_ hidden: Bool) {
-        hideTypingModeBar = hidden
-        typingView.setModeBarHidden(hidden)
-        UserDefaults.standard.set(hidden, forKey: hideTypingModeBarDefaultsKey)
-        view.setNeedsLayout()
+    @objc private func handleResizePan(_ gesture: UIPanGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            resizeStartHeight = keyboardHeight
+            feedback.impactOccurred()
+        case .changed:
+            let translation = gesture.translation(in: contentView).y
+            applyKeyboardHeight(resizeStartHeight - translation, persist: false)
+        case .ended, .cancelled, .failed:
+            UserDefaults.standard.set(Double(keyboardHeight), forKey: keyboardHeightDefaultsKey)
+        default:
+            break
+        }
     }
 
     private var boardContextForCurrentPane: ReplyBoardContext? {
@@ -2581,7 +2607,11 @@ extension KeyboardViewController: InputModePanelViewDelegate {
         setKeyboardHeight(height)
     }
 
-    func inputModePanel(_ view: InputModePanelView, didChangeHideModeBar hidden: Bool) {
-        setHideTypingModeBar(hidden)
+    func inputModePanel(_ view: InputModePanelView, didSelectSkin skin: KeyboardSkin) {
+        keyboardSkin = skin
+        UserDefaults.standard.set(skin.key, forKey: keyboardSkinDefaultsKey)
+        typingView.applySkin(skin)
+        hideInputModePanel()
+        feedback.impactOccurred()
     }
 }
