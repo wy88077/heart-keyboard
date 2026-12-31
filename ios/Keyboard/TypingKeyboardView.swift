@@ -197,7 +197,7 @@ final class TypingKeyboardView: UIView {
 
         let candidateBarHeightConstraint = candidateBar.heightAnchor.constraint(equalToConstant: 38)
         self.candidateBarHeightConstraint = candidateBarHeightConstraint
-        candidateBar.isHidden = true
+        candidateBar.isHidden = false
 
         let preeditWidthConstraint = preeditLabel.widthAnchor.constraint(equalToConstant: 58)
         preeditWidthConstraint.priority = UILayoutPriority(999)
@@ -554,25 +554,17 @@ final class TypingKeyboardView: UIView {
             nextPageButton.isHidden = candidates.isEmpty || candidatePageCount <= 1
             previousPageButton.isEnabled = candidatePage > 0
             nextPageButton.isEnabled = candidatePage < candidatePageCount - 1
-            preeditLabel.text = candidatePreEdit.isEmpty ? mode.title : candidatePreEdit
+            preeditLabel.text = candidatePreEdit
         } else {
             candidates = []
             candidatePreEdit = ""
             candidateStack.isHidden = true
             previousPageButton.isHidden = true
             nextPageButton.isHidden = true
-            preeditLabel.text = mode.title
+            preeditLabel.text = ""
         }
 
         candidateStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let hasCandidateContent: Bool
-        if mode == .pinyin26 || mode == .pinyin9 {
-            hasCandidateContent = !candidatePreEdit.isEmpty || !candidates.isEmpty
-        } else {
-            hasCandidateContent = false
-        }
-        candidateBar.isHidden = !hasCandidateContent
-        candidateBarHeightConstraint?.constant = hasCandidateContent ? 38 : 0
         guard !candidates.isEmpty else {
             return
         }
