@@ -210,8 +210,8 @@ final class ReplyBoardView: UIView {
 
         toastLabel.translatesAutoresizingMaskIntoConstraints = false
         toastLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
-        toastLabel.textColor = .white
-        toastLabel.backgroundColor = UIColor.black.withAlphaComponent(0.78)
+        toastLabel.textColor = .systemBackground
+        toastLabel.backgroundColor = .label.withAlphaComponent(0.86)
         toastLabel.layer.cornerRadius = 12
         toastLabel.layer.masksToBounds = true
         toastLabel.textAlignment = .center
@@ -242,7 +242,7 @@ final class ReplyBoardView: UIView {
 
         screenshotButton.translatesAutoresizingMaskIntoConstraints = false
         screenshotButton.setTitle("截图回复", for: .normal)
-        screenshotButton.setTitleColor(.white, for: .normal)
+        screenshotButton.setTitleColor(.systemBackground, for: .normal)
         screenshotButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
         screenshotButton.backgroundColor = brandColor
         screenshotButton.layer.cornerRadius = 10
@@ -314,7 +314,7 @@ final class ReplyBoardView: UIView {
 
         sendButton.translatesAutoresizingMaskIntoConstraints = false
         sendButton.setTitle("发送", for: .normal)
-        sendButton.setTitleColor(.white, for: .normal)
+        sendButton.setTitleColor(.systemBackground, for: .normal)
         sendButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
         sendButton.backgroundColor = brandColor
         sendButton.layer.cornerRadius = 9
@@ -361,7 +361,7 @@ final class ReplyBoardView: UIView {
 
         diagnosticLabel.translatesAutoresizingMaskIntoConstraints = false
         diagnosticLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
-        diagnosticLabel.textColor = .systemOrange
+        diagnosticLabel.textColor = .secondaryLabel
         diagnosticLabel.numberOfLines = 2
         diagnosticLabel.isHidden = true
         resultsView.addSubview(diagnosticLabel)
@@ -452,7 +452,7 @@ final class ReplyBoardView: UIView {
 
         let send = UIButton(type: .system)
         send.setTitle("发送", for: .normal)
-        send.setTitleColor(.white, for: .normal)
+        send.setTitleColor(.systemBackground, for: .normal)
         send.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .semibold)
         send.backgroundColor = brandColor
         send.layer.cornerRadius = 9
@@ -564,8 +564,8 @@ private final class ReplySuggestionControl: UIControl {
     var isPicked: Bool = false {
         didSet {
             layer.borderWidth = isPicked ? 1.5 : 0
-            layer.borderColor = UIColor.systemPink.cgColor
-            backgroundColor = isPicked ? UIColor.systemPink.withAlphaComponent(0.12) : .secondarySystemBackground
+            layer.borderColor = UIColor.label.cgColor
+            backgroundColor = isPicked ? .tertiarySystemFill : .secondarySystemBackground
         }
     }
 

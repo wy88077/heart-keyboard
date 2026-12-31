@@ -35,7 +35,7 @@ protocol TypingKeyboardViewDelegate: AnyObject {
 final class TypingKeyboardView: UIView {
     weak var delegate: TypingKeyboardViewDelegate?
 
-    private(set) var mode: TypingMode = .pinyin26
+    private(set) var mode: TypingMode = .pinyin9
 
     var isShifted: Bool {
         shifted
@@ -114,6 +114,14 @@ final class TypingKeyboardView: UIView {
         delegate?.typingKeyboardView(self, didChangeMode: newMode)
     }
 
+    func chooseMode(_ newMode: TypingMode) {
+        switchMode(to: newMode)
+    }
+
+    func setModeBarHidden(_ hidden: Bool) {
+        modeControl.isHidden = hidden
+    }
+
     private func configureView() {
         backgroundColor = .clear
 
@@ -124,7 +132,7 @@ final class TypingKeyboardView: UIView {
         modeControl.apportionsSegmentWidthsByContent = true
         modeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemBackground
         ], for: .selected)
         modeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .medium),
@@ -502,7 +510,7 @@ final class TypingKeyboardView: UIView {
         button.titleLabel?.lineBreakMode = .byTruncatingTail
         button.titleLabel?.adjustsFontSizeToFitWidth = true
         button.titleLabel?.minimumScaleFactor = 0.65
-        button.setTitleColor(style == .send ? .white : .label, for: .normal)
+        button.setTitleColor(style == .send ? .systemBackground : .label, for: .normal)
         switch style {
         case .letter:
             button.backgroundColor = .secondarySystemFill

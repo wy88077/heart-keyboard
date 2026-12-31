@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 private enum Brand {
-    static let rose = Color(red: 0.914, green: 0.329, blue: 0.447)
-    static let coral = Color(red: 1.0, green: 0.541, blue: 0.471)
+    static let rose = Color(uiColor: .label)
+    static let coral = Color(uiColor: .secondaryLabel)
     static let gradient = LinearGradient(
         colors: [rose, coral],
         startPoint: .topLeading,
@@ -41,18 +41,18 @@ struct ContentView: View {
         ZStack {
             LinearGradient(
                 colors: colorScheme == .dark
-                    ? [Color(red: 0.09, green: 0.06, blue: 0.08), Color(red: 0.13, green: 0.07, blue: 0.10)]
-                    : [Color(red: 1.0, green: 0.96, blue: 0.94), Color(red: 1.0, green: 0.93, blue: 0.95)],
+                    ? [Color(red: 0.06, green: 0.06, blue: 0.06), Color(red: 0.11, green: 0.11, blue: 0.11)]
+                    : [Color(red: 0.98, green: 0.98, blue: 0.98), Color(red: 0.93, green: 0.93, blue: 0.93)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             Circle()
-                .fill(Brand.rose.opacity(colorScheme == .dark ? 0.14 : 0.10))
+                .fill(Brand.rose.opacity(colorScheme == .dark ? 0.10 : 0.08))
                 .frame(width: 280, height: 280)
                 .blur(radius: 45)
                 .offset(x: 150, y: -260)
             Circle()
-                .fill(Brand.coral.opacity(colorScheme == .dark ? 0.12 : 0.12))
+                .fill(Brand.coral.opacity(colorScheme == .dark ? 0.10 : 0.08))
                 .frame(width: 250, height: 250)
                 .blur(radius: 50)
                 .offset(x: -160, y: 370)
@@ -66,7 +66,7 @@ struct ContentView: View {
                 .scaledToFill()
                 .frame(width: 54, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: Brand.rose.opacity(0.25), radius: 12, x: 0, y: 8)
+                .shadow(color: Color.black.opacity(0.20), radius: 12, x: 0, y: 8)
 
             VStack(alignment: .leading, spacing: 3) {
             Text("只愿")
@@ -81,9 +81,9 @@ struct ContentView: View {
 
             HStack(spacing: 6) {
                 Circle()
-                    .fill(Color.green)
+                    .fill(Color(uiColor: .secondaryLabel))
                     .frame(width: 7, height: 7)
-                Text("只在本机运行")
+                Text("黑白主题 · AI可选")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
@@ -101,7 +101,7 @@ struct ContentView: View {
                 .lineSpacing(4)
                 .foregroundStyle(.primary)
 
-                    Text("复制她的话，在只愿里点「读取」，再选一条最像你会说的。")
+                    Text("复制她的话，在只愿的「帮你回」里粘贴，选个风格，再挑一条最像你会说的。")
                 .font(.system(size: 14, weight: .regular))
                 .lineSpacing(3)
                 .foregroundStyle(.secondary)
@@ -128,7 +128,7 @@ struct ContentView: View {
                 StepRow(
                     number: 2,
                     title: "打开完全访问",
-                    detail: "点进「只愿」，打开「允许完全访问」。它用于读取剪贴板、联网 AI 和保存 Key。"
+                    detail: "点进「只愿」，打开「允许完全访问」。它用于读取剪贴板、识别截图、联网 AI 和保存 Key。"
                 )
                 StepRow(
                     number: 3,
@@ -143,9 +143,9 @@ struct ContentView: View {
                         .padding(.vertical, 13)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .background(Brand.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: Brand.rose.opacity(0.24), radius: 12, x: 0, y: 7)
+                .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 7)
 
                 Text("按钮会打开设置首页，再按上面的路径进入键盘列表。")
                     .font(.system(size: 11))
@@ -161,15 +161,15 @@ struct ContentView: View {
                     .font(.system(size: 18, weight: .bold))
 
                 UsageRow(icon: "doc.on.clipboard", title: "复制她的话", detail: "微信、QQ 或短信里，长按消息 → 复制。")
-                UsageRow(icon: "arrow.down.to.line", title: "点键盘右上角「读取」", detail: "她的话会自动出现在卡片里。")
-                UsageRow(icon: "sparkles", title: "选语气，挑一句", detail: "暧昧、恋爱、朋友、哄人；左右箭头看另外两条。")
-                UsageRow(icon: "arrow.up.to.line", title: "填入并发送", detail: "点「填入输入框」，它就会进到聊天框，直接发送。")
+                UsageRow(icon: "arrow.down.to.line", title: "在「帮你回」里粘贴", detail: "点粘贴卡片读取剪贴板，或用「截图回复」识别聊天截图。")
+                UsageRow(icon: "sparkles", title: "选个风格，挑一条", detail: "高情商、自然表达、幽默、甜言蜜语等；每个风格都会出多条。")
+                UsageRow(icon: "arrow.up.to.line", title: "点一下填入输入框", detail: "点候选就会进入聊天框；也可以切到「帮润色」或「输入法」。")
 
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "info.circle.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(Brand.rose)
-                    Text("第一次读取时如果系统弹出「允许粘贴」，请点允许。密码和支付输入框会自动切回系统键盘，这是苹果的限制。")
+                    Text("第一次粘贴或截图时如果系统弹出「允许粘贴」，请点允许。密码和支付输入框会自动切回系统键盘，这是苹果的限制。")
                         .font(.system(size: 12))
                         .lineSpacing(2)
                         .foregroundStyle(.secondary)
@@ -250,7 +250,7 @@ private struct StepRow: View {
         HStack(alignment: .top, spacing: 11) {
             Text("\(number)")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .frame(width: 25, height: 25)
                 .background(Brand.gradient, in: Circle())
 

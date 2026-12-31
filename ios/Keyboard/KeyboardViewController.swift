@@ -43,6 +43,9 @@ final class KeyboardViewController: UIInputViewController {
     private let deepSeekKeyDefaultsKey = "heartKeyboardDeepSeekKey"
     private let typingModeDefaultsKey = "heartKeyboardTypingMode"
     private let keyboardPaneDefaultsKey = "heartKeyboardPane"
+    private let typingLayoutDefaultsKey = "heartKeyboardTypingLayout"
+    private let keyboardHeightDefaultsKey = "heartKeyboardHeight"
+    private let hideTypingModeBarDefaultsKey = "heartKeyboardHideTypingBar"
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let notificationFeedback = UINotificationFeedbackGenerator()
 
@@ -79,6 +82,7 @@ final class KeyboardViewController: UIInputViewController {
     private let globeButton = UIButton(type: .system)
     private let brandLabel = UILabel()
     private let readButton = UIButton(type: .system)
+    private let inputModeButton = UIButton(type: .system)
     private let dismissButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
     private let sourceLabel = UILabel()
@@ -104,6 +108,11 @@ final class KeyboardViewController: UIInputViewController {
     }()
     private lazy var boardView: ReplyBoardView = {
         let view = ReplyBoardView(brandColor: brandColor, styles: ReplyBoardStyle.all)
+        view.delegate = self
+        return view
+    }()
+    private lazy var inputModePanelView: InputModePanelView = {
+        let view = InputModePanelView()
         view.delegate = self
         return view
     }()
@@ -151,16 +160,17 @@ final class KeyboardViewController: UIInputViewController {
     private var boardStyleKey = "gaoqing"
     private var lastInsertedBoardReply: String?
     private var boardRequestContext: ReplyBoardContext = .reply
+    private var typingLayoutMode: TypingMode = .pinyin9
+    private var keyboardHeight: CGFloat = 366
+    private var hideTypingModeBar = false
+    private var contentHeightConstraint: NSLayoutConstraint?
 
     private var insertResetWorkItem: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
 
     private var brandColor: UIColor {
         UIColor { traits in
-            if traits.userInterfaceStyle == .dark {
-                return UIColor(red: 1.0, green: 0.48, blue: 0.58, alpha: 1.0)
-            }
-            return UIColor(red: 0.914, green: 0.329, blue: 0.447, alpha: 1.0)
+            traits.userInterfaceStyle == .dark ? .white : .black
         }
     }
 
@@ -195,8 +205,9 @@ final class KeyboardViewController: UIInputViewController {
         contentView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(contentView)
 
-        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: 366)
+        let heightConstraint = contentView.heightAnchor.constraint(equalToConstant: keyboardHeight)
         heightConstraint.priority = UILayoutPriority(999)
+        contentHeightConstraint = heightConstraint
 
         typingModeControl.translatesAutoresizingMaskIntoConstraints = false
         typingModeControl.selectedSegmentIndex = keyboardPane.rawValue
@@ -204,7 +215,7 @@ final class KeyboardViewController: UIInputViewController {
         typingModeControl.backgroundColor = .tertiarySystemFill
         typingModeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemBackground
         ], for: .selected)
         typingModeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .medium),
@@ -227,6 +238,16 @@ final class KeyboardViewController: UIInputViewController {
         brandLabel.text = "只愿"
         brandLabel.font = .systemFont(ofSize: 14.5, weight: .bold)
         brandLabel.textColor = .label
+
+        inputModeButton.translatesAutoresizingMaskIntoConstraints = false
+        inputModeButton.setImage(UIImage(systemName: "keyboard"), for: .normal)
+        inputModeButton.tintColor = .label
+        inputModeButton.backgroundColor = .tertiarySystemFill
+        inputModeButton.layer.cornerRadius = 9
+        inputModeButton.accessibilityLabel = "输入方式"
+        inputModeButton.addAction(UIAction { [weak self] _ in
+            self?.inputModePanelTapped()
+        }, for: .touchUpInside)
 
         dismissButton.translatesAutoresizingMaskIntoConstraints = false
         dismissButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
@@ -257,7 +278,7 @@ final class KeyboardViewController: UIInputViewController {
         modeControl.backgroundColor = .tertiarySystemFill
         modeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemBackground
         ], for: .selected)
         modeControl.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 12, weight: .medium),
@@ -341,7 +362,7 @@ final class KeyboardViewController: UIInputViewController {
 
         insertButton.translatesAutoresizingMaskIntoConstraints = false
         insertButton.setTitle("填入输入框", for: .normal)
-        insertButton.setTitleColor(.white, for: .normal)
+        insertButton.setTitleColor(.systemBackground, for: .normal)
         insertButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .semibold)
         insertButton.backgroundColor = brandColor
         insertButton.layer.cornerRadius = 11
@@ -365,7 +386,7 @@ final class KeyboardViewController: UIInputViewController {
 
         sendButton.translatesAutoresizingMaskIntoConstraints = false
         sendButton.setTitle("发送", for: .normal)
-        sendButton.setTitleColor(.white, for: .normal)
+        sendButton.setTitleColor(.systemBackground, for: .normal)
         sendButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .semibold)
         sendButton.backgroundColor = brandColor
         sendButton.layer.cornerRadius = 11
@@ -398,6 +419,7 @@ final class KeyboardViewController: UIInputViewController {
         headerStack.spacing = 6
         headerStack.addArrangedSubview(globeButton)
         headerStack.addArrangedSubview(brandLabel)
+        headerStack.addArrangedSubview(inputModeButton)
 
         typingView.isHidden = true
 
@@ -423,6 +445,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.addSubview(inputControlsStack)
         contentView.addSubview(typingView)
         contentView.addSubview(boardView)
+        contentView.addSubview(inputModePanelView)
 
         NSLayoutConstraint.activate([
             contentView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -433,6 +456,8 @@ final class KeyboardViewController: UIInputViewController {
 
             globeButton.widthAnchor.constraint(equalToConstant: 34),
             globeButton.heightAnchor.constraint(equalToConstant: 34),
+            inputModeButton.widthAnchor.constraint(equalToConstant: 28),
+            inputModeButton.heightAnchor.constraint(equalToConstant: 28),
 
             typingModeControl.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
             typingModeControl.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
@@ -521,7 +546,12 @@ final class KeyboardViewController: UIInputViewController {
             boardView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 4),
             boardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
             boardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
-            boardView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4)
+            boardView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+
+            inputModePanelView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            inputModePanelView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            inputModePanelView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            inputModePanelView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
         ])
 
         configureSettingsView()
@@ -530,6 +560,8 @@ final class KeyboardViewController: UIInputViewController {
         copyButton.isHidden = true
         updateActionButtons()
         updateGlobeVisibility()
+        typingView.setMode(typingLayoutMode)
+        typingView.setModeBarHidden(hideTypingModeBar)
         updateKeyboardPane()
         feedback.prepare()
     }
@@ -570,7 +602,7 @@ final class KeyboardViewController: UIInputViewController {
         let doneButton = UIButton(type: .system)
         doneButton.translatesAutoresizingMaskIntoConstraints = false
         doneButton.setTitle("完成", for: .normal)
-        doneButton.setTitleColor(.white, for: .normal)
+        doneButton.setTitleColor(.systemBackground, for: .normal)
         doneButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
         doneButton.backgroundColor = brandColor
         doneButton.layer.cornerRadius = 9
@@ -663,7 +695,7 @@ final class KeyboardViewController: UIInputViewController {
         let closeButton = UIButton(type: .system)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.setTitle("关闭", for: .normal)
-        closeButton.setTitleColor(.white, for: .normal)
+        closeButton.setTitleColor(.systemBackground, for: .normal)
         closeButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
         closeButton.backgroundColor = brandColor
         closeButton.layer.cornerRadius = 9
@@ -841,7 +873,7 @@ final class KeyboardViewController: UIInputViewController {
         control.backgroundColor = .tertiarySystemFill
         control.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 11.5, weight: .semibold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.systemBackground
         ], for: .selected)
         control.setTitleTextAttributes([
             .font: UIFont.systemFont(ofSize: 11.5, weight: .medium),
@@ -878,6 +910,15 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             keyboardPane = .typing
         }
+        if let savedLayout = defaults.object(forKey: typingLayoutDefaultsKey) as? Int,
+           let mode = TypingMode(rawValue: savedLayout) {
+            typingLayoutMode = mode
+        } else {
+            typingLayoutMode = .pinyin9
+        }
+        let savedHeight = defaults.double(forKey: keyboardHeightDefaultsKey)
+        keyboardHeight = savedHeight > 0 ? min(480, max(330, CGFloat(savedHeight))) : 366
+        hideTypingModeBar = defaults.bool(forKey: hideTypingModeBarDefaultsKey)
         recentReplies = defaults.stringArray(forKey: recentDefaultsKey) ?? []
     }
 
@@ -952,6 +993,10 @@ final class KeyboardViewController: UIInputViewController {
         typingModeControl.selectedSegmentIndex = keyboardPane.rawValue
         typingView.isHidden = keyboardPane != .typing
         boardView.isHidden = keyboardPane == .typing
+        inputModeButton.isHidden = keyboardPane != .typing
+        if keyboardPane != .typing {
+            inputModePanelView.isHidden = true
+        }
 
         readButton.isHidden = true
         sourceLabel.isHidden = true
@@ -994,6 +1039,36 @@ final class KeyboardViewController: UIInputViewController {
             boardView.setSource(sourceText)
             boardView.setSelectedStyleKey(boardStyleKey)
         }
+    }
+
+    private func inputModePanelTapped() {
+        inputModePanelView.present(
+            mode: typingView.mode,
+            height: keyboardHeight,
+            hideModeBar: hideTypingModeBar
+        )
+        inputModePanelView.isHidden = false
+        feedback.impactOccurred()
+    }
+
+    private func hideInputModePanel() {
+        inputModePanelView.isHidden = true
+    }
+
+    private func setKeyboardHeight(_ height: CGFloat) {
+        let clamped = min(480, max(330, height.rounded()))
+        keyboardHeight = clamped
+        contentHeightConstraint?.constant = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: keyboardHeightDefaultsKey)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    private func setHideTypingModeBar(_ hidden: Bool) {
+        hideTypingModeBar = hidden
+        typingView.setModeBarHidden(hidden)
+        UserDefaults.standard.set(hidden, forKey: hideTypingModeBarDefaultsKey)
+        view.setNeedsLayout()
     }
 
     private var boardContextForCurrentPane: ReplyBoardContext? {
@@ -1956,7 +2031,7 @@ final class KeyboardViewController: UIInputViewController {
             string: "AI连不上：\(diagnostic)\n",
             attributes: [
                 .font: UIFont.systemFont(ofSize: 11, weight: .medium),
-                .foregroundColor: UIColor.systemOrange,
+                .foregroundColor: UIColor.secondaryLabel,
                 .paragraphStyle: paragraph
             ]
         )
@@ -2285,6 +2360,8 @@ final class KeyboardViewController: UIInputViewController {
 
 extension KeyboardViewController: TypingKeyboardViewDelegate {
     func typingKeyboardView(_ view: TypingKeyboardView, didChangeMode mode: TypingMode) {
+        typingLayoutMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: typingLayoutDefaultsKey)
         let hadPinyinState = lastPinyinState != nil
         commitPinyinCompositionIfNeeded()
         if hadPinyinState {
@@ -2481,5 +2558,30 @@ extension KeyboardViewController: ReplyBoardViewDelegate {
         textDocumentProxy.deleteBackward()
         lastInsertedBoardReply = nil
         feedback.impactOccurred()
+    }
+}
+
+extension KeyboardViewController: InputModePanelViewDelegate {
+    func inputModePanelDidRequestClose(_ view: InputModePanelView) {
+        hideInputModePanel()
+        feedback.impactOccurred()
+    }
+
+    func inputModePanelDidRequestSettings(_ view: InputModePanelView) {
+        settingsTapped()
+    }
+
+    func inputModePanel(_ view: InputModePanelView, didSelectMode mode: TypingMode) {
+        typingView.chooseMode(mode)
+        hideInputModePanel()
+        feedback.impactOccurred()
+    }
+
+    func inputModePanel(_ view: InputModePanelView, didChangeKeyboardHeight height: CGFloat) {
+        setKeyboardHeight(height)
+    }
+
+    func inputModePanel(_ view: InputModePanelView, didChangeHideModeBar hidden: Bool) {
+        setHideTypingModeBar(hidden)
     }
 }
