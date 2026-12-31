@@ -112,6 +112,11 @@ final class KeyboardViewController: UIInputViewController {
         view.delegate = self
         return view
     }()
+    private lazy var candidatePanelView: CandidatePanelView = {
+        let view = CandidatePanelView()
+        view.delegate = self
+        return view
+    }()
     private lazy var inputModePanelView: InputModePanelView = {
         let view = InputModePanelView()
         view.delegate = self
@@ -194,6 +199,12 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateGlobeVisibility()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        candidatePanelView.isHidden = true
+        inputModePanelView.isHidden = true
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
@@ -456,6 +467,7 @@ final class KeyboardViewController: UIInputViewController {
         contentView.addSubview(inputControlsStack)
         contentView.addSubview(typingView)
         contentView.addSubview(boardView)
+        contentView.addSubview(candidatePanelView)
         contentView.addSubview(inputModePanelView)
 
         NSLayoutConstraint.activate([
@@ -560,6 +572,11 @@ final class KeyboardViewController: UIInputViewController {
             boardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
             boardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
             boardView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+
+            candidatePanelView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 4),
+            candidatePanelView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 8),
+            candidatePanelView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
+            candidatePanelView.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor, constant: -4),
 
             inputModePanelView.topAnchor.constraint(equalTo: contentView.topAnchor),
             inputModePanelView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -1033,6 +1050,7 @@ final class KeyboardViewController: UIInputViewController {
         inputModeButton.isHidden = keyboardPane != .typing
         if keyboardPane != .typing {
             inputModePanelView.isHidden = true
+            candidatePanelView.isHidden = true
         }
 
         readButton.isHidden = true
@@ -1079,6 +1097,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func inputModePanelTapped() {
+        candidatePanelView.isHidden = true
         inputModePanelView.present(
             mode: typingView.mode,
             height: keyboardHeight,
@@ -1090,6 +1109,25 @@ final class KeyboardViewController: UIInputViewController {
 
     private func hideInputModePanel() {
         inputModePanelView.isHidden = true
+    }
+
+    private func presentCandidatePanel(resetPage: Bool) {
+        guard let state = lastPinyinState, !state.allCandidates.isEmpty else {
+            return
+        }
+        candidatePanelView.present(
+            display: state.display,
+            candidates: state.allCandidates,
+            syllables: state.syllables,
+            activeSyllable: state.activeSyllable,
+            skin: keyboardSkin,
+            resetPage: resetPage
+        )
+        candidatePanelView.isHidden = false
+    }
+
+    private func hideCandidatePanel() {
+        candidatePanelView.isHidden = true
     }
 
     private func setKeyboardHeight(_ height: CGFloat) {
@@ -1262,11 +1300,13 @@ final class KeyboardViewController: UIInputViewController {
 
     private func applyPinyinState(_ state: PinyinState) {
         lastPinyinState = state
+        let hasMore = !state.allCandidates.isEmpty && (state.allCandidates.count > 5 || !state.syllables.isEmpty)
         typingView.updateCandidates(
             preedit: state.display,
             candidates: state.candidates,
             page: state.page,
-            pageCount: state.pageCount
+            pageCount: state.pageCount,
+            moreAvailable: hasMore
         )
     }
 
@@ -2112,10 +2152,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func dismissKeyboardTapped() {
+        hideCandidatePanel()
+        inputModePanelView.isHidden = true
         dismissKeyboard()
     }
 
     @objc private func settingsTapped() {
+        candidatePanelView.isHidden = true
         refreshSettingsControls()
         settingsView.isHidden = false
     }
@@ -2411,6 +2454,7 @@ final class KeyboardViewController: UIInputViewController {
 
 extension KeyboardViewController: TypingKeyboardViewDelegate {
     func typingKeyboardView(_ view: TypingKeyboardView, didChangeMode mode: TypingMode) {
+        candidatePanelView.isHidden = true
         typingLayoutMode = mode
         UserDefaults.standard.set(mode.rawValue, forKey: typingLayoutDefaultsKey)
         let hadPinyinState = lastPinyinState != nil
@@ -2543,6 +2587,16 @@ extension KeyboardViewController: TypingKeyboardViewDelegate {
         handlePinyinAction(action)
         feedback.impactOccurred()
     }
+
+    func typingKeyboardViewDidRequestCandidatePanel(_ view: TypingKeyboardView) {
+        guard view.mode == .pinyin26 || view.mode == .pinyin9,
+              keyboardPane == .typing,
+              lastPinyinState != nil else {
+            return
+        }
+        presentCandidatePanel(resetPage: true)
+        feedback.impactOccurred()
+    }
 }
 
 extension KeyboardViewController: ReplyBoardViewDelegate {
@@ -2638,6 +2692,39 @@ extension KeyboardViewController: InputModePanelViewDelegate {
         typingView.applySkin(skin)
         applySkinToChrome(skin)
         hideInputModePanel()
+        feedback.impactOccurred()
+    }
+}
+
+extension KeyboardViewController: CandidatePanelViewDelegate {
+    func candidatePanelDidRequestClose(_ view: CandidatePanelView) {
+        hideCandidatePanel()
+        feedback.impactOccurred()
+    }
+
+    func candidatePanel(_ view: CandidatePanelView, didSelectCandidateAt index: Int) {
+        guard typingView.mode == .pinyin26 || typingView.mode == .pinyin9,
+              pinyinBridge.isAvailable,
+              let action = pinyinBridge.selectAbsolute(index) else {
+            return
+        }
+        handlePinyinAction(action)
+        hideCandidatePanel()
+        feedback.impactOccurred()
+    }
+
+    func candidatePanel(_ view: CandidatePanelView, didSelectSyllable syllable: String) {
+        guard typingView.mode == .pinyin26 || typingView.mode == .pinyin9,
+              pinyinBridge.isAvailable else {
+            return
+        }
+        let target: String? = lastPinyinState?.activeSyllable == syllable ? nil : syllable
+        guard let state = pinyinBridge.setSyllableFilter(target) else {
+            return
+        }
+        lastPinyinState = state
+        applyPinyinState(state)
+        presentCandidatePanel(resetPage: true)
         feedback.impactOccurred()
     }
 }

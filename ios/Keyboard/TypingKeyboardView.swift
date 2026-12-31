@@ -28,6 +28,7 @@ protocol TypingKeyboardViewDelegate: AnyObject {
     func typingKeyboardViewDidInsertNewline(_ view: TypingKeyboardView)
     func typingKeyboardView(_ view: TypingKeyboardView, didSelectCandidateAt index: Int)
     func typingKeyboardView(_ view: TypingKeyboardView, didRequestPageChange delta: Int)
+    func typingKeyboardViewDidRequestCandidatePanel(_ view: TypingKeyboardView)
 }
 
 /// The typing side of the keyboard. It only draws keys and emits intent; the controller
@@ -47,6 +48,7 @@ final class TypingKeyboardView: UIView {
     private let candidateStack = UIStackView()
     private let previousPageButton = UIButton(type: .system)
     private let nextPageButton = UIButton(type: .system)
+    private let moreButton = UIButton(type: .system)
     private let rowsStack = UIStackView()
     private let nineKeyContainer = UIView()
     private let contentStack = UIStackView()
@@ -57,6 +59,7 @@ final class TypingKeyboardView: UIView {
     private var candidatePreEdit = ""
     private var candidatePage = 0
     private var candidatePageCount = 1
+    private var moreAvailable = false
 
     private static let emojis = [
         "😀", "😂", "🥰", "😍", "😘", "🥺", "😳", "😌",
@@ -85,11 +88,18 @@ final class TypingKeyboardView: UIView {
         rebuildKeyboard()
     }
 
-    func updateCandidates(preedit: String, candidates: [String], page: Int, pageCount: Int) {
+    func updateCandidates(
+        preedit: String,
+        candidates: [String],
+        page: Int,
+        pageCount: Int,
+        moreAvailable: Bool = false
+    ) {
         candidatePreEdit = preedit
         self.candidates = Array(candidates.prefix(5))
         candidatePage = page
         candidatePageCount = max(1, pageCount)
+        self.moreAvailable = moreAvailable
         refreshCandidateBar()
     }
 
@@ -98,6 +108,7 @@ final class TypingKeyboardView: UIView {
         candidates = []
         candidatePage = 0
         candidatePageCount = 1
+        moreAvailable = false
         refreshCandidateBar()
     }
 
@@ -128,6 +139,7 @@ final class TypingKeyboardView: UIView {
         preeditLabel.textColor = skin.secondaryText
         previousPageButton.tintColor = skin.accent
         nextPageButton.tintColor = skin.accent
+        moreButton.tintColor = skin.accent
     }
 
     private func configureView() {
@@ -167,8 +179,18 @@ final class TypingKeyboardView: UIView {
             self.delegate?.typingKeyboardView(self, didRequestPageChange: 1)
         }, for: .touchUpInside)
 
+        moreButton.translatesAutoresizingMaskIntoConstraints = false
+        moreButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
+        moreButton.tintColor = skin.accent
+        moreButton.accessibilityLabel = "展开更多候选"
+        moreButton.isHidden = true
+        moreButton.addAction(UIAction { [weak self] _ in
+            guard let self = self else { return }
+            self.delegate?.typingKeyboardViewDidRequestCandidatePanel(self)
+        }, for: .touchUpInside)
+
         let barStack = UIStackView(arrangedSubviews: [
-            preeditLabel, previousPageButton, candidateStack, nextPageButton
+            preeditLabel, previousPageButton, candidateStack, nextPageButton, moreButton
         ])
         barStack.translatesAutoresizingMaskIntoConstraints = false
         barStack.axis = .horizontal
@@ -215,6 +237,8 @@ final class TypingKeyboardView: UIView {
             previousPageButton.heightAnchor.constraint(equalToConstant: 28),
             nextPageButton.widthAnchor.constraint(equalToConstant: 16),
             nextPageButton.heightAnchor.constraint(equalToConstant: 28),
+            moreButton.widthAnchor.constraint(equalToConstant: 18),
+            moreButton.heightAnchor.constraint(equalToConstant: 28),
 
             barStack.topAnchor.constraint(equalTo: candidateBar.topAnchor),
             barStack.leadingAnchor.constraint(equalTo: candidateBar.leadingAnchor),
@@ -565,6 +589,7 @@ final class TypingKeyboardView: UIView {
         }
 
         candidateStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        moreButton.isHidden = !moreAvailable
         guard !candidates.isEmpty else {
             return
         }

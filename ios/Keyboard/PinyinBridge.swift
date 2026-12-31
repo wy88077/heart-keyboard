@@ -12,6 +12,9 @@ struct PinyinState: Decodable {
     let candidates: [String]
     let page: Int
     let pageCount: Int
+    let allCandidates: [String]
+    let syllables: [String]
+    let activeSyllable: String?
 }
 
 struct PinyinActionResult: Decodable {
@@ -56,14 +59,51 @@ final class PinyinBridge {
               enableInitials: true,
               enableNames: true
             });
+            globalThis.__wyPinyinToDigits = function (pinyin) {
+              var map = { a: "2", b: "2", c: "2", d: "3", e: "3", f: "3", g: "4", h: "4", i: "4", j: "5", k: "5", l: "5", m: "6", n: "6", o: "6", p: "7", q: "7", r: "7", s: "7", t: "8", u: "8", v: "8", w: "9", x: "9", y: "9", z: "9" };
+              var out = "";
+              for (var i = 0; i < pinyin.length; i++) {
+                var digit = map[pinyin.charAt(i)];
+                if (!digit) return "";
+                out += digit;
+              }
+              return out;
+            };
             globalThis.__wyPinyinSnapshot = function () {
               var e = globalThis.__wyPinyin;
               var list = [];
+              var all = [];
+              var syllables = [];
+              var active = "";
               try { list = e.list().map(function (c) { return c.w; }); } catch (e2) {}
+              try { all = e.all().map(function (c) { return c.w; }); } catch (e3) {}
+              try {
+                syllables = e.syllableOptions(20) || [];
+                var preeditLength = String(e.preedit || "").length;
+                syllables.sort(function (a, b) {
+                  var aComplete = globalThis.__wyPinyinToDigits(a).length === preeditLength ? 0 : 1;
+                  var bComplete = globalThis.__wyPinyinToDigits(b).length === preeditLength ? 0 : 1;
+                  return aComplete - bComplete;
+                });
+              } catch (e4) {}
+              try { active = e.activeSyllable || ""; } catch (e5) {}
+              var displayText = "";
+              try { displayText = String(active || e.displayPreedit || ""); } catch (e6) {}
+              if (String(e.inputMode || "") === "t9" && displayText) {
+                try {
+                  if (globalThis.WanYiPinyin && globalThis.WanYiPinyin.splitSyllables) {
+                    var parts = globalThis.WanYiPinyin.splitSyllables(displayText);
+                    if (parts && parts.length > 1) displayText = parts.join("'");
+                  }
+                } catch (e7) {}
+              }
               return {
                 preedit: String(e.preedit || ""),
-                display: String(e.displayPreedit || ""),
+                display: displayText,
                 candidates: list.slice(0, 5),
+                allCandidates: all,
+                syllables: syllables,
+                activeSyllable: active,
                 page: Number(e.page || 0),
                 pageCount: Math.max(1, Number(e.pageCount || 1))
               };
@@ -79,6 +119,26 @@ final class PinyinBridge {
             };
             globalThis.__wyPinyinSelect = function (i) {
               return globalThis.__wyPinyinDo({ t: "select", i: Number(i) });
+            };
+            globalThis.__wyPinyinSelectAbs = function (index) {
+              var e = globalThis.__wyPinyin;
+              var size = Math.max(1, Number(e.pageSize) || 5);
+              var idx = Math.max(0, Math.floor(Number(index) || 0));
+              var all = [];
+              try { all = e.all(); } catch (e2) {}
+              if (idx >= all.length) {
+                return JSON.stringify({ result: { type: "unhandled" }, state: globalThis.__wyPinyinSnapshot() });
+              }
+              e.page = Math.floor(idx / size);
+              var result;
+              try { result = e.select(idx % size); } catch (e3) { result = { type: "error", message: String(e3) }; }
+              return JSON.stringify({ result: result, state: globalThis.__wyPinyinSnapshot() });
+            };
+            globalThis.__wyPinyinSetSyllable = function (pinyin) {
+              var e = globalThis.__wyPinyin;
+              try { e.setSyllableFilter(pinyin ? String(pinyin) : null); } catch (e2) {}
+              e.page = 0;
+              return JSON.stringify(globalThis.__wyPinyinSnapshot());
             };
             globalThis.__wyPinyinKey = function (t) {
               return globalThis.__wyPinyinDo({ t: String(t) });
@@ -137,6 +197,14 @@ final class PinyinBridge {
 
     func select(_ index: Int) -> PinyinActionResult? {
         decodeAction(invoke("__wyPinyinSelect", [index]))
+    }
+
+    func selectAbsolute(_ index: Int) -> PinyinActionResult? {
+        decodeAction(invoke("__wyPinyinSelectAbs", [index]))
+    }
+
+    func setSyllableFilter(_ syllable: String?) -> PinyinState? {
+        decodeState(invoke("__wyPinyinSetSyllable", [syllable ?? ""]))
     }
 
     func key(_ type: String) -> PinyinActionResult? {
