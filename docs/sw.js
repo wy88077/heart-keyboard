@@ -1,5 +1,5 @@
 /* 心语键盘 · 离线缓存。聊天内容不会进入缓存，也不会离开设备。 */
-const CACHE_NAME = "heart-keyboard-v7";
+const CACHE_NAME = "heart-keyboard-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
